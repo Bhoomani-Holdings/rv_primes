@@ -278,6 +278,26 @@ export default function BasicInfo() {
               );
             }
 
+            if (item.name === "relativeRelation") {
+              const relativeName = formData.find((field) => field.name === "relativeName");
+              const emailField = formData.find((field) => field.name === "email");
+              return (
+                <div className={styles.relationRow} key={item.name}>
+                  <Select {...item} handleChange={handleBasicChange} />
+                  {relativeName && <Input {...relativeName} handleChange={handleBasicChange} />}
+                  {emailField && (
+                    <Input
+                      {...emailField}
+                      handleChange={handleBasicChange}
+                      onBlur={handleEmailBlur}
+                    />
+                  )}
+                </div>
+              );
+            }
+
+            if (item.name === "relativeName" || item.name === "email") return null;
+
             if (item.tag === "select") {
               return <Select key={item.name} {...item} handleChange={handleBasicChange} />;
             }

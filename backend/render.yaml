@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: rv-primes-backend
+    runtime: node
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    plan: starter
+    disk:
+      name: rv-primes-uploads
+      mountPath: /opt/render/project/src/storage
+      sizeGB: 1
+    envVars:
+      - key: NODE_VERSION
+        value: 22
+      - key: MONGODB_URI
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: UPLOADS_ROOT
+        value: /opt/render/project/src/storage
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: WHATSAPP_CONFIG_ENCRYPTION_KEY
+        sync: false

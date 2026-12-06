@@ -51,7 +51,6 @@
   .manager-layout { flex-direction: column; }
   .manager-layout .sidebar { width: 100%; min-height: auto; }
   .manager-layout .sidebar .logo { height: 62px; justify-content: flex-start; padding: 8px 16px; }
-  .manager-layout .sidebar .logo-main { font-size: 22px; }
   .manager-layout .sidebar .logo-text { display: inline; }
   .manager-layout .sidebar nav { display: flex; gap: 4px; padding: 0 8px 8px; overflow-x: auto; }
   .manager-layout .sidebar .menu-item { width: auto; min-width: max-content; min-height: 40px; justify-content: flex-start; padding: 0 10px; border-radius: 7px; }

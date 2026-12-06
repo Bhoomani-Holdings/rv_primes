@@ -1,7 +1,9 @@
+import DocumentTemplate from "../../../components/DocumentTemplate/DocumentTemplate";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import ProjectOverview from "../../../components/ProjectOverview/ProjectOverview";
 import { createProject, getProjects, updateProject } from "../../../services/dashboardService";
+import { apiAssetUrl } from "../../../config/api";
 import { ROUTES } from "../../../routes/routesPath";
 import {
   AREA_UNITS,
@@ -33,7 +35,23 @@ const emptyForm = {
   address: "",
   street: "",
   city: "",
-  pincode: ""
+  pincode: "",
+  // Sale Deed details - shown live in the Sale Deed template at the bottom of this form
+  surveyNumbers: "",
+  mandal: "",
+  subRegistrarOffice: "",
+  boundaryNorth: "",
+  boundarySouth: "",
+  boundaryEast: "",
+  boundaryWest: "",
+  linkDocNumber: "",
+  linkDocDate: "",
+  khataPassbookNo: "",
+  ecNumber: "",
+  ecPeriod: "",
+  boardResolutionDate: "",
+  locationSketchRef: "",
+  cooperationDays: ""
 };
 
 const formatNumber = (value, digits = 4) => (
@@ -369,11 +387,33 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
               </fieldset>}
               {mode === "edit" && (form.photos?.length > 0 || form.videos?.length > 0) && (
                 <div className="project-existing-media">
-                  <strong>Current media</strong>
-                  {[...(form.photos || []), ...(form.videos || [])].map((url) => (
-                    <a key={url} href={url} target="_blank" rel="noreferrer">{url.split("/").pop()}</a>
-                  ))}
-                  <span>Media files are unchanged when editing project details.</span>
+                  <div className="project-existing-media-heading">
+                    <strong>Current media</strong>
+                    <span>Saved files stay attached when you edit project details.</span>
+                  </div>
+                  <div className="project-existing-media-grid">
+                    {[...(form.photos || []), ...(form.videos || [])].map((url) => {
+                      const assetUrl = apiAssetUrl(url);
+                      const rawFileName = url.split(/[/?#]/).filter(Boolean).pop() || "Project media";
+                      let fileName = rawFileName;
+                      try {
+                        fileName = decodeURIComponent(rawFileName);
+                      } catch {
+                        // Keep the original filename when a legacy URL has malformed escaping.
+                      }
+                      const isVideo = /\.(mp4|webm|mov)(?:[?#]|$)/i.test(url);
+                      return (
+                        <a className="project-existing-media-item" key={url} href={assetUrl} target="_blank" rel="noreferrer">
+                          {isVideo ? (
+                            <video src={assetUrl} muted preload="metadata" aria-label={fileName} />
+                          ) : (
+                            <img src={assetUrl} alt={fileName} loading="lazy" />
+                          )}
+                          <span>{fileName}</span>
+                        </a>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
               <div className="project-form-row">
@@ -764,6 +804,83 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
                   />
                 </label>
               </div>
+              <fieldset className="project-media-section">
+                <legend>Sale Deed Details</legend>
+                <p className="project-deed-hint">These are saved with the project and appear in the investor's Documents.</p>
+                <div className="project-form-row">
+                  <label>
+                    Survey No(s).
+                    <input name="surveyNumbers" value={form.surveyNumbers} onChange={updateField} />
+                  </label>
+                  <label>
+                    Mandal
+                    <input name="mandal" value={form.mandal} onChange={updateField} />
+                  </label>
+                </div>
+                <label>
+                  Sub-Registrar Office
+                  <input name="subRegistrarOffice" value={form.subRegistrarOffice} onChange={updateField} />
+                </label>
+                <div className="project-form-row">
+                  <label>
+                    Boundary - North
+                    <input name="boundaryNorth" value={form.boundaryNorth} onChange={updateField} />
+                  </label>
+                  <label>
+                    Boundary - South
+                    <input name="boundarySouth" value={form.boundarySouth} onChange={updateField} />
+                  </label>
+                </div>
+                <div className="project-form-row">
+                  <label>
+                    Boundary - East
+                    <input name="boundaryEast" value={form.boundaryEast} onChange={updateField} />
+                  </label>
+                  <label>
+                    Boundary - West
+                    <input name="boundaryWest" value={form.boundaryWest} onChange={updateField} />
+                  </label>
+                </div>
+                <div className="project-form-row">
+                  <label>
+                    Title / Link Document No.
+                    <input name="linkDocNumber" value={form.linkDocNumber} onChange={updateField} />
+                  </label>
+                  <label>
+                    Title / Link Document Date
+                    <input name="linkDocDate" type="date" value={form.linkDocDate} onChange={updateField} />
+                  </label>
+                </div>
+                <label>
+                  Khata / Passbook No.
+                  <input name="khataPassbookNo" value={form.khataPassbookNo} onChange={updateField} />
+                </label>
+                <div className="project-form-row">
+                  <label>
+                    Encumbrance Certificate No.
+                    <input name="ecNumber" value={form.ecNumber} onChange={updateField} />
+                  </label>
+                  <label>
+                    EC Period
+                    <input name="ecPeriod" placeholder="e.g. 01-01-2000 to 31-12-2025" value={form.ecPeriod} onChange={updateField} />
+                  </label>
+                </div>
+                <div className="project-form-row">
+                  <label>
+                    Board Resolution / Authority Letter Date
+                    <input name="boardResolutionDate" type="date" value={form.boardResolutionDate} onChange={updateField} />
+                  </label>
+                  <label>
+                    Location Sketch / Survey Map Ref.
+                    <input name="locationSketchRef" value={form.locationSketchRef} onChange={updateField} />
+                  </label>
+                </div>
+                <label>
+                  Mutation Cooperation Period (days)
+                  <input name="cooperationDays" inputMode="numeric" value={form.cooperationDays} onChange={(event) => setForm((current) => ({ ...current, cooperationDays: event.target.value.replace(/\D/g, "").slice(0, 3) }))} />
+                </label>
+              </fieldset>
+              <DocumentTemplate project={form} showInvestor={false} autoFill={false} />
               {error && <p className="project-form-error" role="alert">{error}</p>}
               <div className="project-form-actions">
                 <button

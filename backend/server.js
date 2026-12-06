@@ -11,8 +11,14 @@ const app = express();
 
 const PORT = Number(process.env.PORT) || 5000;
 const MONGODB_URI = process.env.MONGODB_URI || "mongodb://127.0.0.1:27017/rvprimes";
+const allowedOrigins = String(process.env.CORS_ORIGINS || "http://localhost:5173")
+  .split(",")
+  .map((origin) => origin.trim().replace(/\/+$/, ""))
+  .filter(Boolean);
 
-app.use(cors());
+app.use(cors({
+  origin: (origin, callback) => callback(null, !origin || allowedOrigins.includes(origin.replace(/\/+$/, "")))
+}));
 app.use(express.json());
 
 const dashboardFile = process.env.DASHBOARD_FILE || path.join(
@@ -142,6 +148,14 @@ const staffNotificationSchema = new mongoose.Schema({
 }, { collection: "staffnotifications", timestamps: true, versionKey: false });
 staffNotificationSchema.index({ recipientRole: 1, recipientId: 1, createdAt: -1 });
 const StaffNotification = mongoose.model("StaffNotification", staffNotificationSchema);
+const whatsappConfigurationSchema = new mongoose.Schema({
+  name: { type: String, required: true, trim: true, maxlength: 100 },
+  apiVersion: { type: String, required: true, match: /^v\d+\.\d+$/ },
+  businessAccountId: { type: String, default: "", trim: true, match: /^\d*$/ },
+  phoneNumberId: { type: String, required: true, trim: true, match: /^\d+$/ },
+  encryptedAccessToken: { type: String, required: true, select: false }
+}, { collection: "whatsappconfigurations", timestamps: true, versionKey: false });
+const WhatsAppConfiguration = mongoose.model("WhatsAppConfiguration", whatsappConfigurationSchema);
 
 const notifyStaffNewInvestorBasicDetails = async () => {
   const activeEmployees = await Employee.find({ status: "Active" }).select("id userRole").lean();
@@ -158,6 +172,22 @@ const notifyStaffNewInvestorBasicDetails = async () => {
     ...recipient,
     title: "New Investor submitted basic details",
     message: "New Investor has submitted basic details."
+  })));
+};
+
+const notifyStaffInvestorKycDetails = async (investorName) => {
+  const managers = await Employee.find({ status: "Active", userRole: "manager" }).select("id").lean();
+  const adminEmail = String(process.env.ADMIN_EMAIL || "").trim().toLowerCase();
+  const recipients = [
+    ...(adminEmail ? [{ recipientRole: "admin", recipientId: adminEmail }] : []),
+    ...managers.map((manager) => ({ recipientRole: "manager", recipientId: String(manager.id) }))
+  ];
+
+  if (!recipients.length) return;
+  await StaffNotification.insertMany(recipients.map((recipient) => ({
+    ...recipient,
+    title: "Investor completed KYC details",
+    message: `${investorName} filled KYC details.`
   })));
 };
 
@@ -291,6 +321,25 @@ const safeEqualStrings = (first, second) => {
   const secondHash = crypto.createHash("sha256").update(second).digest();
   return first.length === second.length && crypto.timingSafeEqual(firstHash, secondHash);
 };
+const encryptWhatsAppAccessToken = (accessToken) => {
+  const configuredKey = process.env.WHATSAPP_CONFIG_ENCRYPTION_KEY;
+  if (!configuredKey) {
+    const error = new Error("Set WHATSAPP_CONFIG_ENCRYPTION_KEY in the backend environment before saving WhatsApp configurations.");
+    error.code = "WHATSAPP_CONFIG_ENCRYPTION_KEY_MISSING";
+    throw error;
+  }
+  const key = Buffer.from(configuredKey, "base64");
+  if (key.length !== 32 || key.toString("base64") !== configuredKey) {
+    const error = new Error("WHATSAPP_CONFIG_ENCRYPTION_KEY must be a base64-encoded 32-byte key.");
+    error.code = "WHATSAPP_CONFIG_ENCRYPTION_KEY_INVALID";
+    throw error;
+  }
+
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
+  const encrypted = Buffer.concat([cipher.update(accessToken, "utf8"), cipher.final()]);
+  return `v1:${iv.toString("base64")}:${cipher.getAuthTag().toString("base64")}:${encrypted.toString("base64")}`;
+};
 
 const ensureInvestorCollections = async () => {
   for (const model of [
@@ -315,23 +364,37 @@ const ensureInvestorCollections = async () => {
 const initializeDatabase = async () => {
   await mongoose.connect(MONGODB_URI);
   await ensureInvestorCollections();
-  const initialData = JSON.parse(fs.readFileSync(dashboardFile, "utf-8"));
   const existingData = await readDashboard();
   if (existingData) {
-    const completedData = { ...initialData, ...existingData };
-    const missingFields = ["stats", "projects", "salesOverview", "kycApprovals", "transactions", "revenueOverview", "careerPosts", "careerApplications", "employees", "users"]
+    const defaultData = {
+      stats: {},
+      projects: [],
+      salesOverview: [],
+      kycApprovals: {},
+      transactions: [],
+      revenueOverview: {},
+      careerPosts: [],
+      careerApplications: [],
+      employees: [],
+      users: []
+    };
+    const missingFields = Object.keys(defaultData)
       .filter((field) => existingData[field] === undefined);
-    if (missingFields.length > 0) await saveDashboard(completedData);
+    if (missingFields.length > 0) {
+      await saveDashboard({ ...defaultData, ...existingData });
+    }
     return;
   }
 
+  const initialData = JSON.parse(fs.readFileSync(dashboardFile, "utf-8"));
   await Dashboard.create({ ...initialData, _id: "primary" });
   console.log(`Seeded MongoDB database "${mongoose.connection.name}" from backend/data/dashboard.json`);
 };
-const uploadDirectory = path.join(__dirname, "uploads");
-const resumeUploadDirectory = path.join(__dirname, "private_uploads", "resumes");
-const employeeDocumentUploadDirectory = path.join(__dirname, "private_uploads", "employee-documents");
-const kycFacePhotoDirectory = path.join(__dirname, "private_uploads", "kyc-face-photos");
+const uploadsRoot = path.resolve(process.env.UPLOADS_ROOT || __dirname);
+const uploadDirectory = path.join(uploadsRoot, "uploads");
+const resumeUploadDirectory = path.join(uploadsRoot, "private_uploads", "resumes");
+const employeeDocumentUploadDirectory = path.join(uploadsRoot, "private_uploads", "employee-documents");
+const kycFacePhotoDirectory = path.join(uploadsRoot, "private_uploads", "kyc-face-photos");
 const maxImageSize = 5 * 1024 * 1024;
 const maxVideoSize = 50 * 1024 * 1024;
 const maxResumeSize = 5 * 1024 * 1024;
@@ -1056,6 +1119,69 @@ app.get("/api/staff/session", requireStaff("admin", "manager", "employee"), (req
   return res.json({ userRole: req.staff.userRole });
 });
 
+app.get("/api/admin/whatsapp-configurations", requireStaff("admin"), async (req, res) => {
+  try {
+    const configurations = await WhatsAppConfiguration.find()
+      .sort({ createdAt: -1, _id: -1 })
+      .lean();
+    return res.json(configurations.map((configuration) => ({
+      id: String(configuration._id),
+      name: configuration.name,
+      apiVersion: configuration.apiVersion,
+      businessAccountId: configuration.businessAccountId,
+      phoneNumberId: configuration.phoneNumberId,
+      accessTokenConfigured: true,
+      createdAt: configuration.createdAt
+    })));
+  } catch (error) {
+    console.error("Unable to load WhatsApp configurations:", error);
+    return res.status(500).json({ message: "Unable to load WhatsApp configurations." });
+  }
+});
+
+app.post("/api/admin/whatsapp-configurations", requireStaff("admin"), async (req, res) => {
+  const name = typeof req.body?.name === "string" ? req.body.name.trim() : "";
+  const apiVersion = typeof req.body?.apiVersion === "string" ? req.body.apiVersion.trim() : "";
+  const businessAccountId = typeof req.body?.businessAccountId === "string"
+    ? req.body.businessAccountId.trim()
+    : "";
+  const phoneNumberId = typeof req.body?.phoneNumberId === "string" ? req.body.phoneNumberId.trim() : "";
+  const accessToken = typeof req.body?.accessToken === "string" ? req.body.accessToken.trim() : "";
+
+  if (!name || name.length > 100 ||
+    !/^v\d+\.\d+$/.test(apiVersion) ||
+    (businessAccountId && !/^\d+$/.test(businessAccountId)) ||
+    !/^\d+$/.test(phoneNumberId) ||
+    !accessToken) {
+    return res.status(400).json({ message: "Enter a name, valid API version, phone number ID, and access token. Business Account ID must contain only digits." });
+  }
+
+  try {
+    const configuration = await WhatsAppConfiguration.create({
+      name,
+      apiVersion,
+      businessAccountId,
+      phoneNumberId,
+      encryptedAccessToken: encryptWhatsAppAccessToken(accessToken)
+    });
+    return res.status(201).json({
+      id: String(configuration._id),
+      name: configuration.name,
+      apiVersion: configuration.apiVersion,
+      businessAccountId: configuration.businessAccountId,
+      phoneNumberId: configuration.phoneNumberId,
+      accessTokenConfigured: true,
+      createdAt: configuration.createdAt
+    });
+  } catch (error) {
+    if (["WHATSAPP_CONFIG_ENCRYPTION_KEY_MISSING", "WHATSAPP_CONFIG_ENCRYPTION_KEY_INVALID"].includes(error.code)) {
+      return res.status(503).json({ message: error.message });
+    }
+    console.error("Unable to save WhatsApp configuration:", error);
+    return res.status(500).json({ message: "Unable to save WhatsApp configuration." });
+  }
+});
+
 app.get("/api/staff/notifications", requireStaff("admin", "manager", "employee"), async (req, res) => {
   try {
     const recipientId = req.staff.userRole === "admin" ? req.staff.email : String(req.staff.id);
@@ -1284,6 +1410,150 @@ app.get("/api/investor/investments", requireInvestor, async (req, res) => {
   }
 });
 
+app.get("/api/investor/access-status", requireInvestor, async (req, res) => {
+  try {
+    const data = await readDashboard();
+    const user = (data?.users || []).find((item) => Number(item.id) === req.investor.userId);
+    if (!user) return res.status(404).json({ message: "Investor account not found." });
+
+    const kycStatus = user.kycStatus || "Not Submitted";
+    const holdingsCount = await InvestorHolding.countDocuments({ userId: req.investor.userId });
+    return res.json({
+      kycStatus,
+      kycApproved: ["Approved", "Accept"].includes(kycStatus),
+      paymentCompleted: holdingsCount > 0,
+      holdingsCount
+    });
+  } catch (error) {
+    console.error("Unable to load investor access status:", error);
+    return res.status(500).json({ message: "Unable to load access status." });
+  }
+});
+
+// Staff can record an externally verified/manual payment for an approved investor.
+app.get("/api/admin/investors/:userId/holdings", requireStaff("admin", "manager"), async (req, res) => {
+  try {
+    const userId = Number(req.params.userId);
+    if (!Number.isInteger(userId) || userId < 1) {
+      return res.status(400).json({ message: "Invalid investor id." });
+    }
+    const [holdings, recentInvestments] = await Promise.all([
+      InvestorHolding.find({ userId }).sort({ purchasedAt: -1, createdAt: -1 }).lean(),
+      InvestorLedgerEntry.find({ userId, type: "Investment" }).sort({ createdAt: -1 }).limit(50).lean()
+    ]);
+    return res.json({
+      summary: {
+        totalInvested: holdings.reduce((sum, holding) => sum + Number(holding.investedAmount || 0), 0),
+        currentPortfolioValue: holdings.reduce((sum, holding) => sum + Number(holding.currentValue || 0), 0),
+        holdingsCount: holdings.length,
+        totalUnits: holdings.reduce((sum, holding) => sum + Number(holding.units || 0), 0)
+      },
+      holdings,
+      recentInvestments
+    });
+  } catch (error) {
+    console.error("Unable to load investor holdings for staff:", error);
+    return res.status(500).json({ message: "Unable to load investor ownership details." });
+  }
+});
+
+app.post("/api/admin/investors/:userId/process-payment", requireStaff("admin", "manager"), async (req, res) => {
+  try {
+    const userId = Number(req.params.userId);
+    const body = req.body || {};
+    const units = Number(body.units);
+    const investedAmount = Number(body.investedAmount);
+    const currentValue = body.currentValue === undefined || body.currentValue === ""
+      ? investedAmount
+      : Number(body.currentValue);
+    const projectName = String(body.projectName || "").trim();
+    const location = String(body.location || "").trim();
+    const paymentMethod = String(body.paymentMethod || "").trim();
+    const notes = String(body.notes || "").trim();
+
+    if (!Number.isInteger(userId) || userId < 1 || !projectName ||
+      !Number.isFinite(units) || units <= 0 ||
+      !Number.isFinite(investedAmount) || investedAmount <= 0 ||
+      !Number.isFinite(currentValue) || currentValue < 0 ||
+      !paymentMethod) {
+      return res.status(400).json({ message: "Enter valid investor payment details." });
+    }
+
+    const data = await readDashboard();
+    const user = (data?.users || []).find((item) => Number(item.id) === userId);
+    if (!user) return res.status(404).json({ message: "Investor not found." });
+    if (!["Approved", "Accept"].includes(user.kycStatus)) {
+      return res.status(403).json({ message: "Investor KYC must be approved before recording a payment." });
+    }
+    const project = (data.projects || []).find((item) =>
+      String(item.name || "").trim().toLowerCase() === projectName.toLowerCase()
+    );
+    if (!project) return res.status(404).json({ message: "Project not found." });
+
+    const totalUnits = Number(project.totalUnits);
+    const soldUnits = Number(project.soldUnits || 0);
+    const pricePerUnit = totalUnits > 0 ? Number(project.currentValue) / totalUnits : NaN;
+    const expectedAmount = Math.round(pricePerUnit * units);
+    if (!Number.isFinite(pricePerUnit) || pricePerUnit <= 0 ||
+      units > totalUnits - soldUnits || Math.abs(expectedAmount - investedAmount) > 1) {
+      return res.status(400).json({ message: "Payment amount or units do not match current project availability and pricing." });
+    }
+
+    const reference = `BH-ADM-${Date.now()}-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
+    const purchasedAt = new Date();
+    const holding = await InvestorHolding.create({
+      userId,
+      projectName: project.name,
+      location: location || project.city || project.location || project.address || "",
+      unit: String(body.unit || `Unit-${units}`).trim(),
+      purchasedAt,
+      units,
+      investedAmount,
+      currentValue,
+      status: "Active"
+    });
+    const ledgerEntry = await InvestorLedgerEntry.create({
+      userId,
+      type: "Investment",
+      description: `Staff-recorded payment for ${project.name} via ${paymentMethod}${notes ? `. ${notes}` : ""}`.slice(0, 200),
+      projectName: project.name,
+      amount: investedAmount,
+      status: "Completed",
+      reference
+    });
+
+    project.soldUnits = soldUnits + units;
+    await saveDashboard(data);
+    return res.status(201).json({
+      success: true,
+      message: "Staff-recorded verified payment has been added to the investor ledger.",
+      beneficiary: { accountName: "Bhoomani Holdings" },
+      payment: { reference, amount: investedAmount, method: paymentMethod, status: "Completed", settledAt: purchasedAt.toISOString() },
+      holding: {
+        id: holding._id,
+        projectName: holding.projectName,
+        location: holding.location,
+        unit: holding.unit,
+        units: holding.units,
+        investedAmount: holding.investedAmount,
+        currentValue: holding.currentValue,
+        status: holding.status,
+        purchasedAt: holding.purchasedAt
+      },
+      ledgerReference: ledgerEntry.reference
+    });
+  } catch (error) {
+    console.error("Unable to record staff-verified investor payment:", error);
+    return res.status(500).json({ message: "Unable to record investor payment." });
+  }
+});
+
+app.post("/api/investor/process-payment", requireInvestor, async (_req, res) => {
+  return res.status(503).json({
+    message: "Online payment processing is not configured yet. No payment or investment has been recorded."
+  });
+});
+
 app.delete("/api/investor/session", requireInvestor, async (req, res) => {
   try {
     await InvestorSession.deleteOne({ tokenHash: req.investor.tokenHash });
@@ -1356,12 +1626,14 @@ app.get("/api/investor/withdrawals", requireInvestor, async (req, res) => {
 
 app.get("/api/investor/documents", requireInvestor, async (req, res) => {
   try {
-    const [data, approval] = await Promise.all([
+    const [data, approval, landHolding] = await Promise.all([
       readDashboard(),
-      KycApproval.findOne({ userId: req.investor.userId }).select("facePhotos").lean()
+      KycApproval.findOne({ userId: req.investor.userId }).select("facePhotos").lean(),
+      InvestorHolding.findOne({ userId: req.investor.userId }).select("_id").lean()
     ]);
     const user = (data?.users || []).find((item) => Number(item.id) === req.investor.userId);
     if (!user) return res.status(404).json({ message: "Investor account not found." });
+    if (!landHolding) return res.json({ eligibleForLandDocuments: false, documents: [] });
 
     const kycDetails = user.kycDetails || {};
     const documentFields = [
@@ -1381,7 +1653,7 @@ app.get("/api/investor/documents", requireInvestor, async (req, res) => {
       if (typeof url === "string" && url.trim()) documents.push({ name, url: url.trim() });
     }
 
-    return res.json({ documents });
+    return res.json({ eligibleForLandDocuments: true, documents });
   } catch (error) {
     console.error("Unable to load investor documents:", error);
     return res.status(500).json({ message: "Unable to load KYC documents." });
@@ -1519,6 +1791,10 @@ app.post("/api/users", async (req, res) => {
       email,
       dateOfBirth: basicInfo.dateofbirth || "",
       gender: basicInfo.gender || "",
+      relativeRelation: ["S/O", "D/O", "W/O", "H/O", "C/O", "G/O", "F/O", "M/O"].includes(basicInfo.relativeRelation)
+        ? basicInfo.relativeRelation
+        : "",
+      relativeName: typeof basicInfo.relativeName === "string" ? basicInfo.relativeName.trim() : "",
       address: addressInfo.address.trim(),
       address1: addressInfo.address1.trim(),
       country: addressInfo.country.trim(),
@@ -1625,6 +1901,13 @@ app.patch("/api/users/registration-details", async (req, res) => {
     }
 
     await saveDashboard(data);
+    if (nomineeInfo) {
+      try {
+        await notifyStaffInvestorKycDetails(user.fullName || "An investor");
+      } catch (notificationError) {
+        console.error("Nominee details were saved, but KYC notifications could not be sent:", notificationError);
+      }
+    }
     return res.json(user);
   } catch (error) {
     console.error(error);
@@ -1930,8 +2213,8 @@ app.post("/api/projects", requireStaff("admin", "manager"), parseProjectUpload, 
       street: street.trim(),
       city: city.trim(),
       pincode,
-      photos: uploadedPhotos.map((file) => `http://localhost:${PORT}/uploads/${file.filename}`),
-      videos: uploadedVideos.map((file) => `http://localhost:${PORT}/uploads/${file.filename}`)
+      photos: uploadedPhotos.map((file) => `/uploads/${file.filename}`),
+      videos: uploadedVideos.map((file) => `/uploads/${file.filename}`)
     };
 
     data.projects.push(project);

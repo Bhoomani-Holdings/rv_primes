@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { FiBell, FiMenu, FiX } from "react-icons/fi";
 import UniversalSearch from "../UniversalSearch/UniversalSearch";
+import { apiAssetUrl } from "../../config/api";
 import "./TopHeader.css";
 
 function TopHeader({ user, role = "admin", notificationCount = 0, mobileMenuOpen = false, onMenuClick, onNotificationsClick }) {
@@ -43,7 +44,7 @@ function TopHeader({ user, role = "admin", notificationCount = 0, mobileMenuOpen
             {mobileMenuOpen ? <FiX aria-hidden="true" /> : <FiMenu aria-hidden="true" />}
           </button>
         )}
-        <div className="mobile-title">RV Prime Assets</div>
+        <div className="mobile-title">Bhoomani Holdings</div>
       </div>
 
       <UniversalSearch role={role} />
@@ -54,7 +55,7 @@ function TopHeader({ user, role = "admin", notificationCount = 0, mobileMenuOpen
         </span>
 
         <div className="user-avatar">
-          {profilePicture ? <img src={`http://localhost:5000${profilePicture}`} alt={`${name}'s profile`} /> : initials}
+          {profilePicture ? <img src={apiAssetUrl(profilePicture)} alt={`${name}'s profile`} /> : initials}
         </div>
 
         <button

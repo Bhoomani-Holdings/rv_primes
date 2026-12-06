@@ -143,7 +143,7 @@ export default function EmployeeDashboard() {
       console.error("Unable to revoke employee session:", error);
     } finally {
       sessionStorage.removeItem("employeeSession");
-      navigate(ROUTES.EMPLOYEE_LOGIN, { replace: true });
+      navigate(ROUTES.HOME, { replace: true });
     }
   };
 

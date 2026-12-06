@@ -1,3 +1,3 @@
-import { InvestorEarningsPage } from "./InvestorPortalPages";
+import { InvestorEarningsPage } from "./InvestorPortalPages/InvestorPortalPages";
 
 export default InvestorEarningsPage;

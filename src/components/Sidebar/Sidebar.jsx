@@ -1,4 +1,5 @@
 import { FiBell, FiMessageCircle, FiX } from "react-icons/fi";
+import bhoomaniLogo from "../../assets/bhoomani-logo.png";
 import "./Sidebar.css";
 
 const adminItems = [
@@ -7,7 +8,8 @@ const adminItems = [
   { name: "Users", icon: "♙" }, { name: "Employees", icon: "♙" },
   { name: "Careers", icon: "▤" }, { name: "KYC Approvals", icon: "✓" },
   { name: "Transactions", icon: "◇" }, { name: "Reports", icon: "▥" },
-  { name: "Settings", icon: "⚙" }, { name: "Support", icon: <FiMessageCircle aria-hidden="true" /> },
+  { name: "Settings", icon: "⚙" }, { name: "Configurations", icon: "⌘" },
+  { name: "Support", icon: <FiMessageCircle aria-hidden="true" /> },
   { name: "Notifications", icon: "♧", notification: 3 }
 ];
 
@@ -16,12 +18,11 @@ function Sidebar({
   onNavigate,
   onLogout,
   menuItems = adminItems,
-  brand = "RV PRIME ASSETS",
+  brand = "Bhoomani Holdings",
   isMobileOpen = false,
   onClose,
   notificationCount
 }) {
-  const isDefaultBrand = brand === "RV PRIME ASSETS";
   return (
     <>
       {isMobileOpen && (
@@ -38,8 +39,8 @@ function Sidebar({
         aria-label="Primary navigation"
       >
         <div className="logo">
-          <span className="logo-main">{isDefaultBrand ? "RV" : "BH"}</span>
-          <span className="logo-text">{isDefaultBrand ? "PRIME ASSETS" : brand}</span>
+          <img className="logo-image" src={bhoomaniLogo} alt="" />
+          <span className="logo-text">{brand}</span>
           {onClose && (
             <button
               className="sidebar-close"

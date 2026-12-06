@@ -57,7 +57,45 @@
     gap: 25px;
 }
 
+.basicGrid :global(.input-group:has(#firstname)) {
+    grid-column: 1;
+    grid-row: 1;
+}
+
+.basicGrid :global(.input-group:has(#lastname)) {
+    grid-column: 2;
+    grid-row: 1;
+}
+
+.relationRow {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns:
+        clamp(130px, calc(17.5% - 4.375px), 205px)
+        minmax(0, calc(32.5% - 18.125px))
+        minmax(0, calc(50% - 12.5px));
+    column-gap: 10px;
+    row-gap: 25px;
+    align-items: start;
+}
+
+.relationRow :global(.input-group:has(#email)) {
+    margin-left: 15px;
+}
+
+.basicGrid :global(.input-group:has(#password)) {
+    grid-column: 1;
+    grid-row: 4;
+}
+
+.basicGrid :global(.input-group:has(#confirmPassword)) {
+    grid-column: 2;
+    grid-row: 4;
+}
+
 .mobileField {
+    grid-column: 1;
+    grid-row: 3;
     display: flex;
     align-items: flex-start;
     gap: 10px;
@@ -220,6 +258,29 @@
         padding: 20px;
         gap: 20px;
     }
+
+    .basicGrid :global(.input-group:has(#firstname)),
+    .basicGrid :global(.input-group:has(#lastname)) {
+        grid-column: auto;
+        grid-row: auto;
+    }
+
+    .mobileField,
+    .basicGrid :global(.input-group:has(#password)),
+    .basicGrid :global(.input-group:has(#confirmPassword)) {
+        grid-column: auto;
+        grid-row: auto;
+    }
+
+    .relationRow {
+        grid-template-columns: clamp(130px, 35%, 205px) minmax(0, 1fr);
+        gap: 10px;
+    }
+
+    .relationRow :global(.input-group:has(#email)) {
+        grid-column: 1 / -1;
+        margin-left: 0;
+    }
 }
 
 /* ---------- Mobile ---------- */
@@ -248,6 +309,11 @@
     .mobileField {
         flex-direction: column;
         align-items: stretch;
+    }
+
+    .relationRow {
+        grid-template-columns: 1fr;
+        gap: 12px;
     }
 
     .countryCodeLabel {

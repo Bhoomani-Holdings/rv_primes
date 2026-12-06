@@ -2,6 +2,7 @@ import { createElement, lazy, Suspense, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ROUTES } from "../../../routes/routesPath";
 import { createEmployee, getEmployees, updateEmployee } from "../../../services/employeeService";
+import { apiAssetUrl } from "../../../config/api";
 import PasswordVisibilityToggle from "../../../components/PasswordVisibilityToggle";
 import ProfilePictureUpload from "../../../components/ProfilePictureUpload";
 import "./employees.css";
@@ -434,7 +435,7 @@ export default function Employees({ mode = "list", basePath = ROUTES.ADMIN_EMPLO
                 ) : employees.map((employee) => (
                   <tr key={employee.id} className={readOnly ? undefined : "employee-details-row"} title={readOnly ? undefined : "Double-click to view employee details"} onDoubleClick={readOnly ? undefined : () => navigate(`${basePath}/${employee.id}`)}>
                     <td>EMP{String(employee.id).padStart(4, "0")}</td>
-                    <td><div className="employee-table-picture">{employee.profilePicture ? <img src={`http://localhost:5000${employee.profilePicture}`} alt="" /> : <span aria-hidden="true">{employee.firstName?.[0] || employee.fullName?.[0] || "?"}</span>}</div></td>
+                    <td><div className="employee-table-picture">{employee.profilePicture ? <img src={apiAssetUrl(employee.profilePicture)} alt="" /> : <span aria-hidden="true">{employee.firstName?.[0] || employee.fullName?.[0] || "?"}</span>}</div></td>
                     <td><strong>{employee.firstName || employee.fullName?.trim().split(/\s+/)[0]}</strong></td>
                     <td>{employee.lastName || employee.fullName?.trim().split(/\s+/).slice(1).join(" ")}</td>
                     <td>{employee.email}</td>

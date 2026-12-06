@@ -4,7 +4,7 @@ import { ROUTES } from '../routes/routesPath';
 import Sidebar from '../components/Sidebar/Sidebar';
 import TopHeader from '../components/topheader/TopHeader';
 import { authApi } from '../api/authApi';
-import { getInvestorNotifications } from '../services/investorService';
+import { getInvestorNotifications, getInvestorAccessStatus } from '../services/investorService';
 import { RiWallet3Line } from 'react-icons/ri';
 
 const investorMenuItems = [
@@ -25,8 +25,10 @@ export default function InvestorLayout() {
   const navigate = useNavigate();
   const [notificationCount, setNotificationCount] = useState(0);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  let investor = null;
+  const [accessStatus, setAccessStatus] = useState(null);
+  const [accessLoading, setAccessLoading] = useState(true);
 
+  let investor = null;
   try {
     investor = JSON.parse(sessionStorage.getItem('investorSession') || 'null');
   } catch {
@@ -42,13 +44,9 @@ export default function InvestorLayout() {
     const expireSession = () => navigate(ROUTES.LOGIN, { replace: true });
 
     if (investor?.accessToken) refreshNotificationCount();
-    const interval = window.setInterval(() => {
-      if (investor?.accessToken) refreshNotificationCount();
-    }, 20000);
     window.addEventListener('investor-notifications-updated', refreshNotificationCount);
     window.addEventListener('investor-session-expired', expireSession);
     return () => {
-      window.clearInterval(interval);
       window.removeEventListener('investor-notifications-updated', refreshNotificationCount);
       window.removeEventListener('investor-session-expired', expireSession);
     };
@@ -79,13 +77,54 @@ export default function InvestorLayout() {
     };
   }, [isMobileMenuOpen]);
 
+  // Access status: refreshed KYC + whether first payment (holding) is done
+  useEffect(() => {
+    if (!investor?.accessToken) {
+      setAccessLoading(false);
+      return undefined;
+    }
+    let cancelled = false;
+    const loadAccess = () => {
+      getInvestorAccessStatus()
+        .then((result) => {
+          if (cancelled) return;
+          setAccessStatus(result);
+          try {
+            const session = JSON.parse(sessionStorage.getItem("investorSession") || "null");
+            if (session && result) {
+              if (result.kycStatus) session.kycStatus = result.kycStatus;
+              session.paymentCompleted = Boolean(result.paymentCompleted);
+              sessionStorage.setItem("investorSession", JSON.stringify(session));
+            }
+          } catch { /* ignore */ }
+        })
+        .catch((error) => {
+          if (!cancelled) console.error("Unable to load investor access status:", error);
+        })
+        .finally(() => {
+          if (!cancelled) setAccessLoading(false);
+        });
+    };
+    loadAccess();
+    const onPaid = () => {
+      setAccessLoading(true);
+      loadAccess();
+    };
+    window.addEventListener("investor-payment-completed", onPaid);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("investor-payment-completed", onPaid);
+    };
+  }, [pathname, investor?.accessToken]);
+
   if (!investor?.accessToken) {
     return <Navigate to={ROUTES.LOGIN} replace />;
   }
 
   const status = String(investor.kycStatus || 'Not Submitted').trim().toLowerCase();
-  const kycApproved = status === 'approved' || status === 'accept';
+  const sessionKycApproved = status === 'approved' || status === 'accept';
   const isKycStatusPage = pathname === ROUTES.INVESTOR_KYC_APPROVALS;
+  const isPaymentPage = pathname === ROUTES.INVESTOR_PAYMENT;
   const activePageByRoute = {
     [ROUTES.INVESTOR_PROFILE]: "Profile",
     [ROUTES.INVESTOR_INVESTMENTS]: "My Investments",
@@ -99,8 +138,35 @@ export default function InvestorLayout() {
   };
   const activePage = activePageByRoute[pathname] || "Dashboard";
 
+  const kycApproved = accessStatus
+    ? Boolean(accessStatus.kycApproved)
+    : sessionKycApproved;
+  const paymentCompleted = accessStatus
+    ? Boolean(accessStatus.paymentCompleted)
+    : Boolean(investor.paymentCompleted);
+
+  if (accessLoading && !isKycStatusPage && !isPaymentPage) {
+    return (
+      <div className="investor-layout" style={{ display: "grid", placeItems: "center", minHeight: "40vh" }}>
+        <p role="status">Checking account access…</p>
+      </div>
+    );
+  }
+
   if (!kycApproved && !isKycStatusPage) {
     return <Navigate to={ROUTES.INVESTOR_KYC_APPROVALS} replace />;
+  }
+
+  // After KYC approval, only payment gateway until payment is done
+  if (kycApproved && !paymentCompleted && !isPaymentPage && !isKycStatusPage) {
+    return <Navigate to={ROUTES.INVESTOR_PAYMENT} replace />;
+  }
+
+  // Payment page is full-screen (no sidebar)
+  if (isPaymentPage) {
+    if (!kycApproved) return <Navigate to={ROUTES.INVESTOR_KYC_APPROVALS} replace />;
+    if (paymentCompleted) return <Navigate to={ROUTES.INVESTOR} replace />;
+    return <Outlet />;
   }
 
   const handleNavigate = (page) => {
@@ -119,6 +185,7 @@ export default function InvestorLayout() {
     };
     if (destinations[page]) navigate(destinations[page]);
   };
+
   const handleLogout = async () => {
     try {
       await authApi.logout();
@@ -130,11 +197,9 @@ export default function InvestorLayout() {
     }
   };
 
-  const menuItems = kycApproved
-    ? investorMenuItems.map((item) => item.name === "Notifications"
-      ? { ...item, notification: notificationCount }
-      : item)
-    : [];
+  const menuItems = investorMenuItems.map((item) => item.name === "Notifications"
+    ? { ...item, notification: notificationCount }
+    : item);
 
   return (
     <div className="investor-layout">
@@ -150,11 +215,9 @@ export default function InvestorLayout() {
       <div className="investor-main">
         <TopHeader
           user={investor}
-          role="investor"
           notificationCount={notificationCount}
           mobileMenuOpen={isMobileMenuOpen}
           onMenuClick={() => setIsMobileMenuOpen((isOpen) => !isOpen)}
-          onNotificationsClick={() => navigate(ROUTES.INVESTOR_NOTIFICATIONS)}
         />
         <Outlet />
       </div>

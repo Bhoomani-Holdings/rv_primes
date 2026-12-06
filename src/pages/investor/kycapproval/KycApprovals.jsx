@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { ROUTES } from "../../../routes/routesPath";
 import { KycDetails } from "../../Registration/KYCDetails/KycDetails";
 import NomineeInfo from "../../Registration/NomineeInfo/NomineeInfo";
 import "./KycApprovals.css";
@@ -53,7 +55,22 @@ export default function InvestorKycApprovals() {
               {status}
             </div>
             <p className="investor-kyc-message">
-              {statusClass === "approved" && "Your KYC documents have been approved."}
+              {statusClass === "approved" && (
+                <>
+                  Your KYC documents have been approved. Complete your property payment to unlock the investor dashboard.
+                  <br />
+                  <button
+                    type="button"
+                    className="investor-kyc-payment-cta"
+                    style={{ marginTop: 12, border: 0, borderRadius: 8, padding: "10px 16px", background: "#155ac7", color: "#fff", fontWeight: 600, cursor: "pointer" }}
+                    onClick={() => {
+                      window.location.href = "/investor/payment";
+                    }}
+                  >
+                    Continue to Payment Gateway
+                  </button>
+                </>
+              )}
               {statusClass === "rejected" && "Your KYC documents were rejected. Please contact support for assistance."}
               {statusClass === "pending" && investor?.kycDetails?.uploadpancard && !hasCompleteNomineeDetails(investor.nomineeDetails)
                 ? "Add your nominee details to complete your KYC submission."

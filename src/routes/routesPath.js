@@ -37,6 +37,7 @@ export const ROUTES = {
     INVESTOR_INVESTMENTS: "/investor/investments",
     INVESTOR_PROJECTS: "/investor/projects",
     INVESTOR_KYC_APPROVALS: "/investor/kyc-approvals",
+    INVESTOR_PAYMENT: "/investor/payment",
     INVESTOR_PROFILE: "/investor/profile",
     WALLET: "/investor/wallet",
     EARNINGS: "/investor/earnings",
@@ -55,6 +56,7 @@ export const ROUTES = {
     ADMIN_CAREERS: "/admin/careers",
     ADMIN_KYC_APPROVALS: "/admin/kyc-approvals",
     ADMIN_SETTINGS: "/admin/settings",
+    ADMIN_CONFIGURATIONS: "/admin/configurations",
     ADMIN_SUPPORT: "/admin/support",
     ADMIN_NOTIFICATIONS: "/admin/notifications",
 

@@ -23,6 +23,7 @@ import UserDetailsPage from "../Users/UserDetails";
 import CareersPage from "../Careers/Careers";
 import CareerApplicantsPage from "../Careers/CareerApplicants";
 import AdminSettingsPage from "../Settings/AdminSettings";
+import AdminConfigurationsPage from "../Configurations/AdminConfigurations";
 import InvestorSupportRequests from "../Support/InvestorSupportRequests";
 import StaffNotifications from "../../../components/StaffNotifications/StaffNotifications";
 import useStaffNotifications from "../../../hooks/useStaffNotifications";
@@ -46,7 +47,7 @@ function AdminDashboard({ initialPage = "Dashboard" }) {
   const [adminAuthStatus, setAdminAuthStatus] = useState(() => isAuthenticatedAdmin ? "checking" : "unauthenticated");
   const isProjectEditor = initialPage === "Add Project" || initialPage === "Edit Project";
   const isKycInvestorDetails = initialPage === "KYC Investor Details";
-  const skipDashboardLoad = isProjectEditor || isKycInvestorDetails || initialPage === "Career Applicants" || initialPage === "Add Employee" || initialPage === "Employee Details" || initialPage === "Support" || initialPage === "Notifications";
+  const skipDashboardLoad = isProjectEditor || isKycInvestorDetails || initialPage === "Career Applicants" || initialPage === "Add Employee" || initialPage === "Employee Details" || initialPage === "Support" || initialPage === "Notifications" || initialPage === "Configurations";
   const [dashboard, setDashboard] = useState(null);
   const [loading, setLoading] = useState(!skipDashboardLoad);
   const [error, setError] = useState("");
@@ -116,7 +117,7 @@ function AdminDashboard({ initialPage = "Dashboard" }) {
       sessionStorage.removeItem("adminSession");
       setAdminSession(null);
       setAdminAuthStatus("unauthenticated");
-      navigate(ROUTES.EMPLOYEE_LOGIN, { replace: true });
+      navigate(ROUTES.HOME, { replace: true });
     }
   };
 
@@ -155,7 +156,7 @@ function AdminDashboard({ initialPage = "Dashboard" }) {
         activePage={activePage === "User Details" ? "Users" : activePage === "KYC Investor Details" ? "KYC Approvals" : activePage === "Add Employee" || activePage === "Employee Details" ? "Employees" : activePage}
         onLogout={handleLogout}
         onNavigate={(page) => {
-          if (["Dashboard", "Projects", "Units", "Pricing Management", "Users", "Employees", "Careers", "KYC Approvals", "Settings", "Support", "Notifications"].includes(page)) {
+          if (["Dashboard", "Projects", "Units", "Pricing Management", "Users", "Employees", "Careers", "KYC Approvals", "Settings", "Configurations", "Support", "Notifications"].includes(page)) {
             setActivePage(page);
             if (page === "Dashboard") navigate(ROUTES.ADMIN_DASHBOARD);
             if (page === "Projects") navigate(ROUTES.ADMIN_PROJECTS);
@@ -164,6 +165,7 @@ function AdminDashboard({ initialPage = "Dashboard" }) {
             if (page === "Careers") navigate(ROUTES.ADMIN_CAREERS);
             if (page === "KYC Approvals") navigate(ROUTES.ADMIN_KYC_APPROVALS);
             if (page === "Settings") navigate(ROUTES.ADMIN_SETTINGS);
+            if (page === "Configurations") navigate(ROUTES.ADMIN_CONFIGURATIONS);
             if (page === "Support") navigate(ROUTES.ADMIN_SUPPORT);
             if (page === "Notifications") navigate(ROUTES.ADMIN_NOTIFICATIONS);
           }
@@ -198,6 +200,8 @@ function AdminDashboard({ initialPage = "Dashboard" }) {
           <CareerApplicantsPage />
         ) : activePage === "Settings" ? (
           <AdminSettingsPage />
+        ) : activePage === "Configurations" ? (
+          <AdminConfigurationsPage accessToken={adminSession.accessToken} />
         ) : activePage === "Support" ? (
           <InvestorSupportRequests staffRole="admin" />
         ) : activePage === "Notifications" ? (

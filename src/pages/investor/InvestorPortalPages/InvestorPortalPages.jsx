@@ -15,7 +15,7 @@ import {
 } from "react-icons/fi";
 import { RiWallet3Line } from "react-icons/ri";
 import { useNavigate } from "react-router-dom";
-import { ROUTES } from "../../routes/routesPath";
+import { ROUTES } from "../../../routes/routesPath";
 import {
   createInvestorSupportTicket,
   getInvestorDocuments,
@@ -27,7 +27,7 @@ import {
   getInvestorWithdrawals,
   investorDocumentUrl,
   markInvestorNotificationsRead
-} from "../../services/investorService";
+} from "../../../services/investorService";
 import "./InvestorPortalPages.css";
 
 const pageDetails = {
@@ -374,19 +374,73 @@ function InvestorPortalPage({ page }) {
       )}
 
       {!loading && !error && page === "documents" && (
-        <section className="investor-portal__document-grid">
-          {(data?.documents || []).length === 0
-            ? <div className="investor-portal__empty investor-portal__empty--wide">No KYC documents are available in your account.</div>
-            : data.documents.map((document) => (
-              <article className="investor-portal__document-card" key={`${document.name}-${document.url}`}>
-                <span className="investor-portal__document-icon"><FiFileText aria-hidden="true" /></span>
-                <div><h2>{document.name}</h2><p>KYC document</p></div>
-                <a href={investorDocumentUrl(document.url)} target="_blank" rel="noopener noreferrer" aria-label={`Open ${document.name}`}>
-                  <FiDownload aria-hidden="true" />
-                </a>
-              </article>
-            ))}
-        </section>
+        <div className="investor-portal__documents-layout">
+          <section className="investor-portal__documents-col investor-portal__documents-col--kyc">
+            <div className="investor-portal__panel-heading">
+              <div>
+                <h2>KYC &amp; face verification</h2>
+                <p>Identity documents and face captures on file</p>
+              </div>
+            </div>
+            <div className="investor-portal__document-grid">
+              {(data?.documents || []).length === 0
+                ? <div className="investor-portal__empty">No KYC documents are available in your account.</div>
+                : data.documents.map((document) => (
+                  <article className="investor-portal__document-card" key={`${document.name}-${document.url}`}>
+                    <span className="investor-portal__document-icon"><FiFileText aria-hidden="true" /></span>
+                    <div>
+                      <h2>{document.name}</h2>
+                      <p>{document.category === "face" ? "Face verification" : "KYC document"}</p>
+                    </div>
+                    <a href={investorDocumentUrl(document.url)} target="_blank" rel="noopener noreferrer" aria-label={`Open ${document.name}`}>
+                      <FiDownload aria-hidden="true" />
+                    </a>
+                  </article>
+                ))}
+            </div>
+          </section>
+
+          <section className="investor-portal__documents-col investor-portal__documents-col--property">
+            <div className="investor-portal__panel-heading">
+              <div>
+                <h2>Property documents</h2>
+                <p>Sale deed templates for properties you own (from project records)</p>
+              </div>
+            </div>
+            {(data?.propertyDocuments || []).length === 0
+              ? (
+                <div className="investor-portal__empty">
+                  No property documents yet. After you complete payment for a project, the related sale deed template appears here.
+                </div>
+              )
+              : (
+                <div className="investor-portal__property-doc-list">
+                  {data.propertyDocuments.map((doc) => (
+                    <article className="investor-portal__property-doc" key={doc.id}>
+                      <div className="investor-portal__property-doc-icon" aria-hidden="true">DOCX</div>
+                      <div className="investor-portal__property-doc-body">
+                        <h3>{doc.name}</h3>
+                        <p>
+                          {doc.projectName}
+                          {doc.location ? ` · ${doc.location}` : ""}
+                          {doc.unit ? ` · ${doc.unit}` : ""}
+                        </p>
+                        <ul>
+                          <li><span>Units owned</span><strong>{doc.units}</strong></li>
+                          <li><span>Invested</span><strong>{formatCurrency(doc.investedAmount)}</strong></li>
+                          <li><span>Status</span><strong>{doc.status}</strong></li>
+                          <li><span>Purchased</span><strong>{formatDate(doc.purchasedAt)}</strong></li>
+                        </ul>
+                        <p className="investor-portal__property-doc-note">
+                          Sale Deed — Bhoomani Holdings template filled from the project details recorded in the admin dashboard and your investor profile.
+                        </p>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              )}
+          </section>
+        </div>
       )}
 
       {!loading && !error && page === "notifications" && (

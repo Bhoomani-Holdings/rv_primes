@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ROUTES } from '../../../routes/routesPath';
 import { getProjects } from '../../../services/dashboardService';
+import { apiAssetUrl } from '../../../config/api';
 import './Home.css';
 import realEstateImg from '../../../assets/ecosystem/real-estate.jpg';
 import fuelEnergyImg from '../../../assets/ecosystem/fuel-energy.jpg';
@@ -10,13 +11,16 @@ import solarEnergyImg from '../../../assets/ecosystem/solar-energy.jpg';
 import commercialImg from '../../../assets/ecosystem/commercial.jpg';
 import futureVenturesImg from '../../../assets/ecosystem/future-ventures.jpg';
 import futureVenturesVideo from '../../../assets/ecosystem/future-ventures-horizontal.mp4';
+import heroBgImg from '../../../assets/hero-bg.jpg';
 import Header from '../../../components/header/Header';
 import Footer from '../../../components/footer/Footer';
+import FeaturedIn from '../../../components/FeaturedIn/FeaturedIn';
 
 const ecosystemAssets = [
   {
     icon: '🏢',
     name: 'Real Estate',
+    slug: 'real-estate',
     desc: 'Premium residential and commercial properties across major metros.',
     cta: 'Learn More →',
     image: realEstateImg,
@@ -26,6 +30,7 @@ const ecosystemAssets = [
   {
     icon: '⛽',
     name: 'Fuel & Energy',
+    slug: 'fuel-energy',
     desc: 'Strategic investments in renewable and conventional energy.',
     cta: 'Learn More →',
     image: fuelEnergyImg,
@@ -35,6 +40,7 @@ const ecosystemAssets = [
   {
     icon: '🌾',
     name: 'Farmland',
+    slug: 'farmland',
     desc: 'Agricultural land with modern farming practices and sustainability.',
     cta: 'Learn More →',
     image: farmlandImg,
@@ -44,6 +50,7 @@ const ecosystemAssets = [
   {
     icon: '🏛️',
     name: 'Commercial',
+    slug: 'commercial',
     desc: 'High-yield commercial spaces in prime business districts.',
     cta: 'Learn More →',
     image: commercialImg,
@@ -53,6 +60,7 @@ const ecosystemAssets = [
   {
     icon: '🚀',
     name: 'Future Ventures',
+    slug: 'future-ventures',
     desc: "Exploring new-age businesses and emerging opportunities that will define tomorrow's economy.",
     cta: 'Explore →',
     image: futureVenturesImg,
@@ -175,6 +183,15 @@ export default function Home() {
       <Header />
      {/* HERO SECTION */}
       <section className="hero">
+        <img
+          className="hero-bg-img"
+          src={heroBgImg}
+          alt=""
+          aria-hidden="true"
+          fetchPriority="high"
+          decoding="async"
+        />
+        <div className="hero-overlay"></div>
         <div className="hero-bg-lines"></div>
 
         {/* LEFT */}
@@ -199,8 +216,6 @@ export default function Home() {
               Sustainable
             </em>
 
-            <br />
-
             <strong>
               Assets.
             </strong>
@@ -221,110 +236,45 @@ export default function Home() {
           </p>
 
           <div className="hero-actions">
-            <a
-              href="/"
+            <Link
+              to={ROUTES.INVESTOR_OPPORTUNITIES}
               className="btn-primary"
             >
               Explore
               Opportunities
-            </a>
+            </Link>
 
-            <a
-              href="/"
+            <Link
+              to={ROUTES.ABOUT_US}
               className="btn-ghost"
             >
               About Bhoomani
               Holdings →
-            </a>
-          </div>
-        </div>
-
-        {/* RIGHT */}
-        <div className="hero-right">
-          <div className="hero-image-wrap">
-            <div className="hero-collage">
-              <div className="hc-main">
-                <img src={realEstateImg} alt="Real estate projects" />
-                <span className="hc-tag">Real Estate</span>
-              </div>
-              <div className="hc-card hc-card-1">
-                <img src={farmlandImg} alt="Farmland projects" />
-                <span className="hc-tag">Farmland</span>
-              </div>
-              <div className="hc-card hc-card-2">
-                <img src={commercialImg} alt="Commercial projects" />
-                <span className="hc-tag">Commercial</span>
-              </div>
-              <div className="hc-card hc-card-3">
-                <img src={solarEnergyImg} alt="Solar energy projects" />
-                <span className="hc-tag">Solar Energy</span>
-              </div>
-              <div className="hc-badge">
-                <strong>Multi-Sector</strong>
-                <span>Income-generating assets</span>
-              </div>
-            </div>
-
-            <div className="hero-overlay-gradient"></div>
-
-            <div className="corner-accent"></div>
+            </Link>
           </div>
         </div>
       </section>
 
-      {/* STATS BAR */}
-      <div className="stats-bar">
-        <div className="stat-item">
-          <div className="stat-number">
-            ₹500+ Cr
-          </div>
-
-          <div className="stat-label">
-            Assets Under
-            Management
-          </div>
+      {/* HIGHLIGHTS STRIP */}
+      <div className="highlights-strip">
+        <div className="highlight-item">
+          <div className="highlight-title">₹10K Entry Point</div>
+          <div className="highlight-text">Accessible starting investment</div>
         </div>
 
-        <div className="stat-item">
-          <div className="stat-number">
-            2,500+
-          </div>
-
-          <div className="stat-label">
-            Happy Investors
-          </div>
+        <div className="highlight-item">
+          <div className="highlight-title">Real-Asset Focus</div>
+          <div className="highlight-text">Tangible asset opportunities</div>
         </div>
 
-        <div className="stat-item">
-          <div className="stat-number">
-            25+
-          </div>
-
-          <div className="stat-label">
-            Active Projects
-          </div>
+        <div className="highlight-item">
+          <div className="highlight-title">Strong Synergies</div>
+          <div className="highlight-text">Strategic corporate partners</div>
         </div>
 
-        <div className="stat-item">
-          <div className="stat-number">
-            10+
-          </div>
-
-          <div className="stat-label">
-            Cities Across
-            India
-          </div>
-        </div>
-
-        <div className="stat-item">
-          <div className="stat-number">
-            100%
-          </div>
-
-          <div className="stat-label">
-            Transparency &
-            Trust
-          </div>
+        <div className="highlight-item">
+          <div className="highlight-title">Long-Term Vision</div>
+          <div className="highlight-text">Built for multi-sector growth</div>
         </div>
       </div>
 
@@ -345,8 +295,8 @@ export default function Home() {
           </div>
           <div className="ecosystem-grid">
             {ecosystemAssets.map((asset) => (
-              <a
-                href="#"
+              <Link
+                to={`${ROUTES.SECTORS}/${asset.slug}`}
                 key={asset.name}
                 className={`asset-card${asset.fullWidth ? ' full-width' : ''}`}
                 onPointerEnter={() => asset.video && playCardVideo(asset.name)}
@@ -404,7 +354,7 @@ export default function Home() {
                   <div className="asset-desc">{asset.desc}</div>
                   <div className="asset-link">{asset.cta}</div>
                 </div>
-              </a>
+              </Link>
             ))}
           </div>
         </div>
@@ -436,9 +386,28 @@ export default function Home() {
           <div className="projects-grid" ref={projectsViewportRef}>
             {[...projects].sort((first, second) => Number(second.id) - Number(first.id)).map((project) => {
               const category = project.category || 'Project';
-              const image = project.photos?.[0];
+              const image = apiAssetUrl(project.photos?.[0]);
+              const projectId = project.id ?? project._id;
               return (
-                <article className="project-card" key={project.id}>
+                <article
+                  className="project-card"
+                  key={projectId ?? project.name}
+                  role="link"
+                  tabIndex={0}
+                  aria-label={`View details of ${project.name || 'project'}`}
+                  onClick={(event) => {
+                    if (projectId != null && !event.target.closest('button, a')) {
+                      navigate(`${ROUTES.PROJECTS}/${projectId}`);
+                    }
+                  }}
+                  onKeyDown={(event) => {
+                    if (projectId == null || event.target.closest('button, a')) return;
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault();
+                      navigate(`${ROUTES.PROJECTS}/${projectId}`);
+                    }
+                  }}
+                >
                   <div className={`project-img ${projectCategoryClasses[category] || 'proj-real-estate'}`}>
                     {image ? (
                       <img className="project-img-photo" src={image} alt={project.name || 'Project'} loading="lazy" />
@@ -462,7 +431,14 @@ export default function Home() {
                         </div>
                       </div>
                     </div>
-                    <button className="project-cta" type="button" onClick={() => navigate(ROUTES.BASIC_INFO)}>
+                    <button
+                      className="project-cta"
+                      type="button"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        navigate(ROUTES.BASIC_INFO);
+                      }}
+                    >
                       Invest Now
                     </button>
                   </div>
@@ -604,16 +580,7 @@ export default function Home() {
       </div>
 
       {/* PRESS SECTION */}
-      <div className="press-section">
-        <div className="press-label">As Featured In</div>
-        <div className="press-logos">
-          <div className="press-logo">Economic Times</div>
-          <div className="press-logo">Moneycontrol</div>
-          <div className="press-logo">LiveMint</div>
-          <div className="press-logo">Business Today</div>
-          <div className="press-logo">Entrepreneur India</div>
-        </div>
-      </div>
+      <FeaturedIn />
 
       {/* CTA BANNER */}
       <div className="cta-banner">

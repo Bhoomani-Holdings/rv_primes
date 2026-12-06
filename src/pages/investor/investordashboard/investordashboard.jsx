@@ -16,6 +16,7 @@ import {
   FiTrendingUp,
 } from 'react-icons/fi';
 import { getProjects } from '../../../services/dashboardService';
+import { apiAssetUrl } from '../../../config/api';
 import { ROUTES } from '../../../routes/routesPath';
 import './investordashboard.css';
 
@@ -28,7 +29,7 @@ const getProjectLocation = (project) => {
 
 const getProjectImage = (project) => {
   if (!Array.isArray(project.photos)) return '';
-  return project.photos.find((photo) => typeof photo === 'string' && photo.trim()) || '';
+  return apiAssetUrl(project.photos.find((photo) => typeof photo === 'string' && photo.trim()) || '');
 };
 
 function MetricCard({ label, value, note, icon: Icon, tone }) {
