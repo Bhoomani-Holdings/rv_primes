@@ -18,7 +18,7 @@ export default function Navigation() {
         <Link to={ROUTES.ABOUT_US}>AboutUs</Link>
         <Link to={ROUTES.OUR_BUSINESS}>Our Business</Link>
         <Link to={ROUTES.INVESTOR_OPPORTUNITIES}>Investment Opportunities</Link>
-        <Link to={ROUTES.INVESTORS}>Investors</Link>
+        <Link to={ROUTES.CAREERS}>Careers</Link>
         <Link to={ROUTES.NEWS_AND_UPDATES}>News &amp; Updates</Link>
         <Link to={ROUTES.CONTACT}>Contact</Link>
 

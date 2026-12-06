@@ -1,9 +1,9 @@
 import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { uploadEmployeeProfilePicture } from "../services/employeeService";
+import { apiAssetUrl } from "../config/api";
 import "./ProfilePictureUpload.css";
 
-const API_ORIGIN = "http://localhost:5000";
 const CROP_SIZE = 280;
 
 const getBaseScale = (image) => Math.max(CROP_SIZE / image.naturalWidth, CROP_SIZE / image.naturalHeight);
@@ -116,7 +116,7 @@ export default function ProfilePictureUpload({ employee, onUploaded }) {
     <div className="profile-picture-editor">
       <div className="profile-picture-frame">
         {employee.profilePicture ? (
-          <img src={`${API_ORIGIN}${employee.profilePicture}`} alt={`${employee.fullName}'s profile`} />
+          <img src={apiAssetUrl(employee.profilePicture)} alt={`${employee.fullName}'s profile`} />
         ) : <span aria-hidden="true">{employee.fullName?.trim()?.[0]?.toUpperCase() || "?"}</span>}
       </div>
       <div className="profile-picture-actions">

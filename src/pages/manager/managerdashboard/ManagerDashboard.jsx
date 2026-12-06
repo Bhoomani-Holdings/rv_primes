@@ -100,7 +100,7 @@ export default function ManagerDashboard() {
       console.error("Unable to revoke manager session:", error);
     } finally {
       sessionStorage.removeItem("employeeSession");
-      navigate(ROUTES.EMPLOYEE_LOGIN, { replace: true });
+      navigate(ROUTES.HOME, { replace: true });
     }
   };
   const handleProfileSave = async (values) => {

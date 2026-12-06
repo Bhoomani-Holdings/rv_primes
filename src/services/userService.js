@@ -1,5 +1,4 @@
-const API_ORIGIN = "http://localhost:5000";
-const API_URL = `${API_ORIGIN}/api`;
+import { API_URL, apiAssetUrl } from "../config/api";
 
 export const getUsers = async () => {
   const response = await fetch(`${API_URL}/users`);
@@ -21,7 +20,9 @@ export const createUser = async (basicInfo, addressInfo, credentials) => {
     mobileNumber: basicInfo.mobileNumber,
     email: basicInfo.email,
     dateofbirth: basicInfo.dateofbirth,
-    gender: basicInfo.gender
+    gender: basicInfo.gender,
+    relativeRelation: basicInfo.relativeRelation,
+    relativeName: basicInfo.relativeName
   };
   const response = await fetch(`${API_URL}/users`, {
     method: "POST",
@@ -100,7 +101,7 @@ export const updateUserKycStatus = async (userId, kycStatus) => {
 // The backend returns a relative path such as /api/kyc/face-photo/<id>.jpg; this makes it a full address.
 export const faceImageUrl = (path) => {
   if (!path) return "";
-  return /^(https?:|blob:|data:)/.test(path) ? path : `${API_ORIGIN}${path}`;
+  return apiAssetUrl(path);
 };
 
 export const uploadFacePhoto = async (blob) => {
@@ -120,5 +121,30 @@ export const saveReviewerFacePhoto = async (userId, angle, photo) => {
   });
   const result = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(result.message || "Unable to save the face photo");
+  return result;
+};
+
+export const getInvestorHoldingsForAdmin = async (userId) => {
+  const session = JSON.parse(sessionStorage.getItem("adminSession") || sessionStorage.getItem("employeeSession") || "null");
+  const response = await fetch(`${API_URL}/admin/investors/${userId}/holdings`, {
+    headers: session?.accessToken ? { Authorization: `Bearer ${session.accessToken}` } : {}
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.message || "Unable to load investor ownership details");
+  return result;
+};
+
+export const processInvestorPayment = async (userId, payload) => {
+  const session = JSON.parse(sessionStorage.getItem("adminSession") || sessionStorage.getItem("employeeSession") || "null");
+  const response = await fetch(`${API_URL}/admin/investors/${userId}/process-payment`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...(session?.accessToken ? { Authorization: `Bearer ${session.accessToken}` } : {})
+    },
+    body: JSON.stringify(payload)
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.message || "Unable to process payment");
   return result;
 };

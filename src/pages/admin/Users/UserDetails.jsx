@@ -112,6 +112,8 @@ export default function UserDetails({ userId, basePath = ROUTES.ADMIN_USERS } = 
         title="Basic Details"
         fields={[
           ["First Name", user.firstName],
+          ["Relation", user.relativeRelation],
+          ["Related Person Name", user.relativeName],
           ["Last Name", user.lastName],
           ["Email", user.email],
           ["Mobile Number", user.mobileNumber],

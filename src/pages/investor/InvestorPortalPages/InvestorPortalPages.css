@@ -711,3 +711,103 @@
     max-width: 100%;
   }
 }
+
+/* Documents: KYC/face left · property sale deeds right */
+.investor-portal__documents-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.investor-portal__documents-col {
+  background: #fff;
+  border: 1px solid #e1e5eb;
+  border-radius: 14px;
+  padding: 18px;
+}
+
+.investor-portal__documents-col .investor-portal__panel-heading {
+  margin-bottom: 14px;
+}
+
+.investor-portal__documents-col .investor-portal__document-grid {
+  grid-template-columns: 1fr;
+}
+
+.investor-portal__property-doc-list {
+  display: grid;
+  gap: 14px;
+}
+
+.investor-portal__property-doc {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 14px;
+  padding: 14px;
+  border: 1px solid #e1e5eb;
+  border-radius: 12px;
+  background: #f8fafc;
+}
+
+.investor-portal__property-doc-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #0b3d91, #155ac7);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  display: grid;
+  place-items: center;
+}
+
+.investor-portal__property-doc-body h3 {
+  margin: 0 0 4px;
+  font-size: 15px;
+  color: #0b1526;
+}
+
+.investor-portal__property-doc-body > p {
+  margin: 0 0 10px;
+  color: #647184;
+  font-size: 13px;
+}
+
+.investor-portal__property-doc-body ul {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.investor-portal__property-doc-body li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+}
+
+.investor-portal__property-doc-body li span {
+  color: #647184;
+}
+
+.investor-portal__property-doc-body li strong {
+  color: #0b1526;
+}
+
+.investor-portal__property-doc-note {
+  margin: 0 !important;
+  font-size: 12px !important;
+  color: #475569 !important;
+  line-height: 1.4;
+}
+
+@media (max-width: 900px) {
+  .investor-portal__documents-layout {
+    grid-template-columns: 1fr;
+  }
+}

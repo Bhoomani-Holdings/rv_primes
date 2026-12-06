@@ -1,4 +1,4 @@
-const API_URL = "http://localhost:5000/api";
+import { API_URL, apiAssetUrl } from "../config/api";
 
 const request = async (path, options = {}) => {
   let session;
@@ -45,7 +45,13 @@ export const createInvestorSupportTicket = (ticket) => request("/investor/suppor
   body: JSON.stringify(ticket)
 });
 
+export const getInvestorAccessStatus = () => request("/investor/access-status");
+export const processInvestorSelfPayment = (payload) => request("/investor/process-payment", {
+  method: "POST",
+  body: JSON.stringify(payload)
+});
+
 export const investorDocumentUrl = (url) => {
   if (!url) return "";
-  return /^(https?:|blob:|data:)/.test(url) ? url : `http://localhost:5000${url}`;
+  return apiAssetUrl(url);
 };

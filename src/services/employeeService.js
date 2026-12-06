@@ -1,4 +1,4 @@
-const API_URL = "http://localhost:5000/api";
+import { API_URL } from "../config/api";
 
 export const getEmployees = async () => {
   const response = await fetch(`${API_URL}/employees`);

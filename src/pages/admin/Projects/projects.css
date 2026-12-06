@@ -217,6 +217,67 @@
   cursor: pointer;
 }
 
+.project-existing-media {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid #dce2e9;
+  border-radius: 6px;
+  background: #f8fafc;
+}
+
+.project-existing-media-heading {
+  display: grid;
+  gap: 4px;
+}
+
+.project-existing-media-heading strong {
+  color: #202b38;
+  font-size: 14px;
+}
+
+.project-existing-media-heading span {
+  color: #64748b;
+  font-size: 12px;
+}
+
+.project-existing-media-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 10px;
+}
+
+.project-existing-media-item {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  padding: 7px;
+  border: 1px solid #dce2e9;
+  border-radius: 6px;
+  background: #fff;
+  color: #155ac7;
+  font-size: 12px;
+  text-decoration: none;
+}
+
+.project-existing-media-item img,
+.project-existing-media-item video {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  background: #161616;
+}
+
+.project-existing-media-item span {
+  overflow-wrap: anywhere;
+}
+
+.project-existing-media-item:hover span {
+  text-decoration: underline;
+}
+
 .project-editor-form label {
   color: #313d4c;
   font-size: 13px;
@@ -426,3 +487,17 @@
 
 .units-area-hint { display: block; margin-top: 4px; font-size: 12px; color: #0b6b3a; }
 .land-calculator-addrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; color: #334e68; }
+
+.project-deed-hint {
+  margin: 0;
+  color: #5b6879;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+/* Sale Deed detail rows stack on phones/tablets */
+@media (max-width: 640px) {
+  .project-editor-form .project-form-row {
+    grid-template-columns: 1fr;
+  }
+}

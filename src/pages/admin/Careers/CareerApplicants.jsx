@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { getCareerApplications, getCareerPosts } from "../../../services/dashboardService";
+import { API_URL } from "../../../config/api";
 import { ROUTES } from "../../../routes/routesPath";
 import "./careers.css";
 
@@ -72,7 +73,7 @@ export default function CareerApplicants({ careerId: careerIdProp, basePath = RO
                     <td>
                       {applicant.resume?.originalName ? (
                         <a
-                          href={`http://localhost:5000/api/careers/${careerId}/applications/${applicant.id}/resume`}
+                          href={`${API_URL}/careers/${careerId}/applications/${applicant.id}/resume`}
                           target="_blank"
                           rel="noreferrer"
                         >

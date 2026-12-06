@@ -6,7 +6,8 @@ import PublicLayout from '../layouts/PublicLayout';
 import InvestorLayout from '../layouts/InvestorLayout';
 import AdminLayout from '../layouts/AdminLayout';
 import Home from '../pages/public/home/Home';
-import Projects from '../pages/public/Projects';
+import ViewProjects from '../pages/public/ViewProjects/ViewProjects';
+import ProjectDetails from '../pages/public/projects/ProjectDetails';
 import AboutUs from '../pages/public/about/AboutUs';
 import PublicInfoPage from '../pages/public/publicinfo/PublicInfoPage';
 import Sitemap from '../pages/public/sitemap/Sitemap';
@@ -18,13 +19,14 @@ import {
   InvestorSupportPage,
   InvestorTransactionsPage,
   InvestorWithdrawalsPage
-} from '../pages/investor/InvestorPortalPages';
+} from '../pages/investor/InvestorPortalPages/InvestorPortalPages';
 import InvestorInvestments from '../pages/investor/InvestorInvestments';
 import Wallet from '../pages/investor/Wallet';
 import Earnings from '../pages/investor/Earnings';
 import InvestorDashboard from '../pages/investor/investordashboard/investordashboard';
 import InvestorProfile from '../pages/investor/InvestorProfile';
 import InvestorKycApprovals from '../pages/investor/kycapproval/KycApprovals';
+import InvestorPaymentGateway from '../pages/investor/payment/InvestorPaymentGateway';
 
 import AdminDashboard from '../pages/admin/AdminDashboard/admindashboard';
 
@@ -129,8 +131,13 @@ function AppRoutes() {
         <Route path={ROUTES.TERMS_OF_USE.slice(1)} element={<LegalPage />} />
         <Route
           path={ROUTES.PROJECTS.slice(1)}
-          element={<Projects />}
+          element={<ViewProjects />}
         />
+        <Route
+          path={`${ROUTES.PROJECTS.slice(1)}/:projectId`}
+          element={<ProjectDetails />}
+        />
+
         <Route path={ROUTES.CONTACT.slice(1)} element={<PublicInfoPage />} />
       </Route>
 
@@ -197,6 +204,11 @@ function AppRoutes() {
         <Route
           path="kyc-approvals"
           element={<InvestorKycApprovals />}
+        />
+
+        <Route
+          path="payment"
+          element={<InvestorPaymentGateway />}
         />
 
       </Route>
@@ -279,6 +291,11 @@ function AppRoutes() {
         <Route
           path="settings"
           element={<AdminDashboard initialPage="Settings" />}
+        />
+
+        <Route
+          path="configurations"
+          element={<AdminDashboard initialPage="Configurations" />}
         />
 
         <Route

@@ -13,8 +13,8 @@ function Header() {
                 <div className="logo-wrapper">
                     <img className="logo-icon" src={bhoomaniLogo} alt="Bhoomani Holdings logo" />
                     <div className="logo-text">
-                        <h2 className="logo-title">BHOOMANI HOLDINGS</h2>
-                        <p className="logo-subtitle">PRIVATE LIMITED</p>
+                        <h2 className="logo-title">BHOOMANI HOLDINGS PRIVATE LIMITED</h2>
+                        <p className="logo-subtitle">COLLECTIVE GROWTH. SECURE FUTURE.</p>
                     </div>
                 </div>
                 <Navigation />

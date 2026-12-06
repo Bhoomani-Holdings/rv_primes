@@ -1,4 +1,4 @@
-const API_URL = "http://localhost:5000/api";
+import { API_URL } from "../config/api";
 
 export const getDashboardData = async () => {
   const response = await fetch(`${API_URL}/dashboard`);
@@ -18,6 +18,19 @@ export const getProjects = async () => {
   }
 
   return response.json();
+};
+
+export const getProjectById = async (projectId) => {
+  const projects = await getProjects();
+  const project = projects.find((item) => String(item.id ?? item._id) === String(projectId));
+
+  if (!project) {
+    const error = new Error("Project not found");
+    error.status = 404;
+    throw error;
+  }
+
+  return project;
 };
 
 export const getCareerPosts = async () => {
