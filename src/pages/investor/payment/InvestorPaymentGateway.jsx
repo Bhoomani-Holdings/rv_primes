@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { getProjects } from "../../../services/dashboardService";
 import { processInvestorSelfPayment } from "../../../services/investorService";
 import { ROUTES } from "../../../routes/routesPath";
@@ -29,6 +29,8 @@ const emptyForm = {
 
 export default function InvestorPaymentGateway() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const requestedProjectId = searchParams.get("projectId");
   const [projects, setProjects] = useState([]);
   const [form, setForm] = useState(emptyForm);
   const [step, setStep] = useState("form"); // form | processing | success
@@ -45,13 +47,33 @@ export default function InvestorPaymentGateway() {
       setInvestorName("Investor");
     }
     getProjects()
-      .then((data) => setProjects(Array.isArray(data) ? data : []))
+      .then((data) => {
+        const projectList = Array.isArray(data) ? data : [];
+        setProjects(projectList);
+        const requestedProject = projectList.find((project) =>
+          String(project.id ?? project._id) === String(requestedProjectId)
+        );
+        if (requestedProject) {
+          const pricePerUnit = Number(requestedProject.totalUnits) > 0
+            ? Number(requestedProject.currentValue) / Number(requestedProject.totalUnits)
+            : null;
+          const units = 1;
+          setForm((current) => ({
+            ...current,
+            projectId: String(requestedProject.id ?? requestedProject._id),
+            projectName: requestedProject.name || "",
+            location: requestedProject.city || requestedProject.location || requestedProject.address || "",
+            investedAmount: pricePerUnit > 0 ? String(Math.round(pricePerUnit * units)) : current.investedAmount,
+            currentValue: pricePerUnit > 0 ? String(Math.round(pricePerUnit * units)) : current.currentValue
+          }));
+        }
+      })
       .catch(() => setProjects([]));
-  }, []);
+  }, [requestedProjectId]);
 
   const onProjectSelect = (event) => {
     const id = event.target.value;
-    const project = projects.find((p) => String(p.id) === String(id));
+    const project = projects.find((p) => String(p.id ?? p._id) === String(id));
     if (!project) {
       setForm((f) => ({ ...f, projectId: "", projectName: "", location: "" }));
       return;
@@ -178,7 +200,7 @@ export default function InvestorPaymentGateway() {
                 <select value={form.projectId} onChange={onProjectSelect} required>
                   <option value="">Choose a project</option>
                   {projects.map((p) => (
-                    <option key={p.id} value={p.id}>
+                    <option key={p.id ?? p._id} value={p.id ?? p._id}>
                       {p.name}
                       {p.city ? ` · ${p.city}` : ""}
                     </option>

@@ -8,6 +8,7 @@ import AdminLayout from '../layouts/AdminLayout';
 import Home from '../pages/public/home/Home';
 import ViewProjects from '../pages/public/ViewProjects/ViewProjects';
 import ProjectDetails from '../pages/public/projects/ProjectDetails';
+import SectorProjects from '../pages/public/sectors/SectorProjects';
 import AboutUs from '../pages/public/about/AboutUs';
 import PublicInfoPage from '../pages/public/publicinfo/PublicInfoPage';
 import Sitemap from '../pages/public/sitemap/Sitemap';
@@ -111,6 +112,9 @@ function AppRoutes() {
       <Route
         path={ROUTES.ABOUT_US}
         element={<AboutUs />} />
+
+        <Route path={ROUTES.SECTORS.slice(1)} element={<AboutUs />} />
+        <Route path={`${ROUTES.SECTORS.slice(1)}/:sectorSlug`} element={<SectorProjects />} />
        
         <Route index element={<Home />} />
         <Route path={ROUTES.OUR_BUSINESS.slice(1)} element={<PublicInfoPage />} />

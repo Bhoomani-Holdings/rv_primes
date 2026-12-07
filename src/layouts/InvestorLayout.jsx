@@ -165,7 +165,6 @@ export default function InvestorLayout() {
   // Payment page is full-screen (no sidebar)
   if (isPaymentPage) {
     if (!kycApproved) return <Navigate to={ROUTES.INVESTOR_KYC_APPROVALS} replace />;
-    if (paymentCompleted) return <Navigate to={ROUTES.INVESTOR} replace />;
     return <Outlet />;
   }
 

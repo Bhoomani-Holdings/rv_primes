@@ -18,7 +18,18 @@ import {
 import { getProjects } from '../../../services/dashboardService';
 import { apiAssetUrl } from '../../../config/api';
 import { ROUTES } from '../../../routes/routesPath';
+import realEstateImg from '../../../assets/ecosystem/real-estate.jpg';
+import fuelEnergyImg from '../../../assets/ecosystem/fuel-energy.jpg';
+import farmlandImg from '../../../assets/ecosystem/farmland.jpg';
+import commercialImg from '../../../assets/ecosystem/commercial.jpg';
 import './investordashboard.css';
+
+const projectFallbackImages = {
+  'Real Estate': realEstateImg,
+  Energy: fuelEnergyImg,
+  Farmland: farmlandImg,
+  Commercial: commercialImg,
+};
 
 const getProjectLocation = (project) => {
   const city = typeof project.city === 'string' ? project.city.trim() : '';
@@ -28,8 +39,10 @@ const getProjectLocation = (project) => {
 };
 
 const getProjectImage = (project) => {
-  if (!Array.isArray(project.photos)) return '';
-  return apiAssetUrl(project.photos.find((photo) => typeof photo === 'string' && photo.trim()) || '');
+  const photo = Array.isArray(project.photos)
+    ? project.photos.find((item) => typeof item === 'string' && item.trim())
+    : '';
+  return (photo && apiAssetUrl(photo)) || projectFallbackImages[project.category] || realEstateImg;
 };
 
 function MetricCard({ label, value, note, icon: Icon, tone }) {
@@ -70,6 +83,7 @@ function EmptyPanel({ icon: Icon, children }) {
 function ProjectCard({ project }) {
   const location = getProjectLocation(project);
   const image = getProjectImage(project);
+  const projectId = project.id ?? project._id;
   const details = [
     project.projectType && { label: 'Project type', value: project.projectType },
     project.expectedROI !== undefined && project.expectedROI !== null && {
@@ -85,15 +99,17 @@ function ProjectCard({ project }) {
   return (
     <article className="investor-dashboard__project-card">
       <div className="investor-dashboard__project-image">
-        {image ? (
-          <img src={image} alt={project.name ? `${project.name} project` : 'Project'} loading="lazy" />
-        ) : (
-          <div className="investor-dashboard__project-art" aria-hidden="true">
-            <span />
-            <span />
-            <span />
-          </div>
-        )}
+        <img
+          src={image}
+          alt={project.name ? `${project.name} project` : 'Project'}
+          loading="lazy"
+          onError={(event) => {
+            const fallback = projectFallbackImages[project.category] || realEstateImg;
+            if (event.currentTarget.src !== new URL(fallback, window.location.href).href) {
+              event.currentTarget.src = fallback;
+            }
+          }}
+        />
         {project.category && <span className="investor-dashboard__project-brand">{project.category}</span>}
       </div>
       <div className="investor-dashboard__project-body">
@@ -122,6 +138,15 @@ function ProjectCard({ project }) {
               </div>
             ))}
           </dl>
+        )}
+        {projectId !== null && projectId !== undefined && (
+          <Link
+            className="investor-dashboard__project-buy"
+            to={`${ROUTES.INVESTOR_PAYMENT}?projectId=${encodeURIComponent(projectId)}`}
+          >
+            Buy Now
+            <FiArrowUpRight aria-hidden="true" />
+          </Link>
         )}
       </div>
     </article>

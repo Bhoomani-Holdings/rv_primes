@@ -112,8 +112,26 @@ html, body,
     line-height: 1.5;
 }
 
-.footer-column a:hover{
+.contact-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    width: fit-content;
+}
+
+.contact-item > span:first-child {
+    flex-shrink: 0;
+}
+
+.footer-column a:hover,
+.contact-item:hover,
+.contact-item:focus-visible {
     color: #d6b253;
+}
+
+.contact-item:focus-visible {
+    outline: 2px solid #d6b253;
+    outline-offset: 3px;
 }
 
 .footer-bottom {
