@@ -629,11 +629,6 @@ section {
   transform: translateY(-4px);
 }
 
-.project-card:focus-visible {
-  outline: 3px solid var(--gold-light);
-  outline-offset: 4px;
-}
-
 .project-img {
   height: 220px;
   position: relative;

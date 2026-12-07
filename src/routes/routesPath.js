@@ -16,6 +16,7 @@ export const ROUTES = {
     CAREERS: "/careers",
     CONTACT: "/contact",
     ABOUT_US: "/aboutus",
+    SECTORS: "/sectors",
     OUR_BUSINESS: "/our-business",
     OUR_TEAM: "/our-team",
     NEWS_AND_UPDATES: "/news-and-updates",

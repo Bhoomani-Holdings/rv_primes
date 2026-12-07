@@ -17,12 +17,16 @@ const fallbackImages = {
   Commercial: commercialImg
 };
 
-export default function ViewProjects() {
+export default function ViewProjects({ initialCategory = 'All', pageTitle }) {
   const navigate = useNavigate();
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [filter, setFilter] = useState('All');
+  const [filter, setFilter] = useState(initialCategory);
+
+  useEffect(() => {
+    setFilter(initialCategory);
+  }, [initialCategory]);
 
   useEffect(() => {
     let cancelled = false;
@@ -43,8 +47,8 @@ export default function ViewProjects() {
 
   const categories = useMemo(() => {
     const names = new Set(projects.map((project) => project.category).filter(Boolean));
-    return ['All', ...names];
-  }, [projects]);
+    return ['All', ...new Set([...names, ...(initialCategory === 'All' ? [] : [initialCategory])])];
+  }, [projects, initialCategory]);
 
   const visible = useMemo(() => {
     const sorted = [...projects].sort((first, second) => Number(second.id) - Number(first.id));
@@ -57,8 +61,10 @@ export default function ViewProjects() {
       <main className="pl-page">
         <header className="pl-header">
           <p className="pl-eyebrow">Our portfolio</p>
-          <h1>All <em>Projects</em></h1>
-          <p>Browse every project we have listed. Select one to see its full details.</p>
+          <h1>{pageTitle || <>All <em>Projects</em></>}</h1>
+          <p>{initialCategory === 'All'
+            ? 'Browse every project we have listed. Select one to see its full details.'
+            : `Browse ${initialCategory} projects. Select one to see its full details.`}</p>
         </header>
 
         {categories.length > 1 && (
