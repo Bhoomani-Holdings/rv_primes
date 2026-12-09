@@ -4,10 +4,8 @@ import { ROUTES } from "../../../routes/routesPath";
 import {
   getUsers,
   updateUserKycStatus,
-  getInvestorHoldingsForAdmin,
-  processInvestorPayment
+  getInvestorHoldingsForAdmin
 } from "../../../services/userService";
-import { getProjects } from "../../../services/dashboardService";
 import { facePhotosFromKyc } from "../../../components/FaceCapture/faceData";
 import { FACE_ANGLES } from "../../../components/FaceCapture/faceAngles";
 import "./kycInvestorDetails.css";
@@ -59,18 +57,6 @@ function DetailsSection({ title, fields }) {
   );
 }
 
-const emptyPaymentForm = {
-  projectId: "",
-  projectName: "",
-  location: "",
-  unit: "",
-  units: "1",
-  investedAmount: "",
-  currentValue: "",
-  paymentMethod: "UPI",
-  notes: ""
-};
-
 export default function KycInvestorDetails({ userId, basePath = ROUTES.ADMIN_KYC_APPROVALS } = {}) {
   const navigate = useNavigate();
   const [user, setUser] = useState(null);
@@ -83,15 +69,6 @@ export default function KycInvestorDetails({ userId, basePath = ROUTES.ADMIN_KYC
   const [holdingsData, setHoldingsData] = useState(null);
   const [holdingsLoading, setHoldingsLoading] = useState(true);
   const [holdingsError, setHoldingsError] = useState("");
-
-  const [projects, setProjects] = useState([]);
-
-  const [paymentOpen, setPaymentOpen] = useState(false);
-  const [paymentForm, setPaymentForm] = useState(emptyPaymentForm);
-  const [paymentStep, setPaymentStep] = useState("form");
-  const [paymentResult, setPaymentResult] = useState(null);
-  const [paymentError, setPaymentError] = useState("");
-  const [paymentBusy, setPaymentBusy] = useState(false);
 
   const loadHoldings = useCallback(() => {
     if (!userId) return;
@@ -127,12 +104,6 @@ export default function KycInvestorDetails({ userId, basePath = ROUTES.ADMIN_KYC
     loadHoldings();
   }, [loadHoldings]);
 
-  useEffect(() => {
-    getProjects()
-      .then((data) => setProjects(Array.isArray(data) ? data : []))
-      .catch(() => setProjects([]));
-  }, []);
-
   const changeKycStatus = async () => {
     if (!pendingKycStatus) return;
     setSaving(true);
@@ -146,107 +117,6 @@ export default function KycInvestorDetails({ userId, basePath = ROUTES.ADMIN_KYC
       setPendingKycStatus("");
     } finally {
       setSaving(false);
-    }
-  };
-
-  const openPaymentGateway = () => {
-    setPaymentForm(emptyPaymentForm);
-    setPaymentStep("form");
-    setPaymentResult(null);
-    setPaymentError("");
-    setPaymentOpen(true);
-  };
-
-  const closePaymentGateway = () => {
-    if (paymentBusy) return;
-    setPaymentOpen(false);
-    setPaymentStep("form");
-    setPaymentResult(null);
-    setPaymentError("");
-  };
-
-  const onProjectSelect = (event) => {
-    const id = event.target.value;
-    const project = projects.find((p) => String(p.id) === String(id));
-    if (!project) {
-      setPaymentForm((f) => ({ ...f, projectId: "", projectName: "", location: "" }));
-      return;
-    }
-    const pricePerUnit =
-      Number(project.totalUnits) > 0 && Number(project.currentValue) >= 0
-        ? Number(project.currentValue) / Number(project.totalUnits)
-        : null;
-    const units = Number(paymentForm.units) || 1;
-    setPaymentForm((f) => ({
-      ...f,
-      projectId: String(project.id),
-      projectName: project.name || "",
-      location: project.city || project.location || project.address || "",
-      investedAmount: pricePerUnit ? String(Math.round(pricePerUnit * units)) : f.investedAmount,
-      currentValue: pricePerUnit ? String(Math.round(pricePerUnit * units)) : f.currentValue
-    }));
-  };
-
-  const updatePaymentField = (event) => {
-    const { name, value } = event.target;
-    setPaymentForm((f) => {
-      const next = { ...f, [name]: value };
-      if (name === "units" && f.projectId) {
-        const project = projects.find((p) => String(p.id) === String(f.projectId));
-        if (project && Number(project.totalUnits) > 0) {
-          const pricePerUnit = Number(project.currentValue) / Number(project.totalUnits);
-          const units = Number(value) || 0;
-          if (pricePerUnit > 0 && units > 0) {
-            next.investedAmount = String(Math.round(pricePerUnit * units));
-            next.currentValue = String(Math.round(pricePerUnit * units));
-          }
-        }
-      }
-      return next;
-    });
-  };
-
-  const submitPayment = async (event) => {
-    event.preventDefault();
-    setPaymentError("");
-    const units = Number(paymentForm.units);
-    const amount = Number(paymentForm.investedAmount);
-    if (!paymentForm.projectName.trim()) {
-      setPaymentError("Select or enter a project name.");
-      return;
-    }
-    if (!Number.isFinite(units) || units <= 0) {
-      setPaymentError("Enter a valid number of units.");
-      return;
-    }
-    if (!Number.isFinite(amount) || amount <= 0) {
-      setPaymentError("Enter a valid investment amount.");
-      return;
-    }
-
-    setPaymentBusy(true);
-    setPaymentStep("processing");
-    try {
-      await new Promise((r) => setTimeout(r, 1600));
-      const result = await processInvestorPayment(userId, {
-        projectName: paymentForm.projectName.trim(),
-        location: paymentForm.location.trim(),
-        unit: paymentForm.unit.trim() || `Unit-${units}`,
-        units,
-        investedAmount: amount,
-        currentValue: paymentForm.currentValue ? Number(paymentForm.currentValue) : amount,
-        paymentMethod: paymentForm.paymentMethod,
-        notes: paymentForm.notes.trim()
-      });
-      setPaymentResult(result);
-      setPaymentStep("success");
-      setNotice("Payment settled to Bhoomani Holdings. Ownership now visible on the investor portal.");
-      loadHoldings();
-    } catch (err) {
-      setPaymentError(err.message || "Payment failed. Please try again.");
-      setPaymentStep("form");
-    } finally {
-      setPaymentBusy(false);
     }
   };
 
@@ -323,9 +193,6 @@ export default function KycInvestorDetails({ userId, basePath = ROUTES.ADMIN_KYC
               <strong>Bhoomani Holdings</strong> (company CEO settlement account).
             </p>
           </div>
-          <button type="button" className="kyc-payment-gateway-btn" onClick={openPaymentGateway}>
-            Open Payment Gateway
-          </button>
         </div>
 
         {holdingsLoading ? (
@@ -574,202 +441,6 @@ export default function KycInvestorDetails({ userId, basePath = ROUTES.ADMIN_KYC
         </div>
       )}
 
-      {paymentOpen && (
-        <div
-          className="kyc-payment-backdrop"
-          role="presentation"
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget && !paymentBusy) closePaymentGateway();
-          }}
-        >
-          <section className="kyc-payment-modal" role="dialog" aria-modal="true" aria-labelledby="payment-title">
-            <header className="kyc-payment-header">
-              <div>
-                <p className="kyc-payment-brand">Bhoomani Holdings · Payment Gateway</p>
-                <h2 id="payment-title">
-                  {paymentStep === "success" ? "Payment successful" : "Settle property purchase"}
-                </h2>
-              </div>
-              <button type="button" className="kyc-payment-close" onClick={closePaymentGateway} disabled={paymentBusy}>
-                ×
-              </button>
-            </header>
-
-            {paymentStep === "form" && (
-              <form className="kyc-payment-form" onSubmit={submitPayment}>
-                <p className="kyc-payment-beneficiary">
-                  Beneficiary: <strong>Bhoomani Holdings – CEO Settlement Account</strong>
-                  <br />
-                  <span>UPI: bhoomaniholdings@hdfcbank · A/c ******7842 · HDFC0001234</span>
-                </p>
-
-                <label>
-                  Project
-                  <select value={paymentForm.projectId} onChange={onProjectSelect}>
-                    <option value="">Select project from catalogue</option>
-                    {projects.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name} {p.city ? `· ${p.city}` : ""}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-
-                <label>
-                  Project name (required)
-                  <input
-                    name="projectName"
-                    value={paymentForm.projectName}
-                    onChange={updatePaymentField}
-                    placeholder="Project name"
-                    required
-                  />
-                </label>
-
-                <div className="kyc-payment-row">
-                  <label>
-                    Location
-                    <input name="location" value={paymentForm.location} onChange={updatePaymentField} placeholder="City / site" />
-                  </label>
-                  <label>
-                    Unit / plot reference
-                    <input name="unit" value={paymentForm.unit} onChange={updatePaymentField} placeholder="e.g. Plot-12A" />
-                  </label>
-                </div>
-
-                <div className="kyc-payment-row">
-                  <label>
-                    Units owned
-                    <input
-                      name="units"
-                      type="number"
-                      min="0.01"
-                      step="any"
-                      value={paymentForm.units}
-                      onChange={updatePaymentField}
-                      required
-                    />
-                  </label>
-                  <label>
-                    Investment amount (₹)
-                    <input
-                      name="investedAmount"
-                      type="number"
-                      min="1"
-                      step="1"
-                      value={paymentForm.investedAmount}
-                      onChange={updatePaymentField}
-                      required
-                    />
-                  </label>
-                </div>
-
-                <div className="kyc-payment-row">
-                  <label>
-                    Current value (₹)
-                    <input
-                      name="currentValue"
-                      type="number"
-                      min="0"
-                      step="1"
-                      value={paymentForm.currentValue}
-                      onChange={updatePaymentField}
-                      placeholder="Defaults to investment amount"
-                    />
-                  </label>
-                  <label>
-                    Payment method
-                    <select name="paymentMethod" value={paymentForm.paymentMethod} onChange={updatePaymentField}>
-                      <option value="UPI">UPI</option>
-                      <option value="Net Banking">Net Banking</option>
-                      <option value="NEFT / RTGS">NEFT / RTGS</option>
-                      <option value="Cheque">Cheque</option>
-                      <option value="Cash (recorded)">Cash (recorded)</option>
-                    </select>
-                  </label>
-                </div>
-
-                <label>
-                  Notes (optional)
-                  <textarea
-                    name="notes"
-                    rows={2}
-                    value={paymentForm.notes}
-                    onChange={updatePaymentField}
-                    placeholder="Agreement ref, tranche, etc."
-                  />
-                </label>
-
-                {paymentError && (
-                  <p className="kyc-payment-error" role="alert">
-                    {paymentError}
-                  </p>
-                )}
-
-                <div className="kyc-payment-actions">
-                  <button type="button" className="kyc-payment-cancel" onClick={closePaymentGateway}>
-                    Cancel
-                  </button>
-                  <button type="submit" className="kyc-payment-submit" disabled={paymentBusy}>
-                    Pay to Bhoomani Holdings
-                  </button>
-                </div>
-              </form>
-            )}
-
-            {paymentStep === "processing" && (
-              <div className="kyc-payment-processing">
-                <div className="kyc-payment-spinner" aria-hidden="true" />
-                <p>Processing payment…</p>
-                <p className="kyc-payment-processing-sub">Settling to Bhoomani Holdings CEO settlement account</p>
-              </div>
-            )}
-
-            {paymentStep === "success" && paymentResult && (
-              <div className="kyc-payment-success">
-                <div className="kyc-payment-success-icon" aria-hidden="true">
-                  ✓
-                </div>
-                <h3>Payment completed</h3>
-                <p>{paymentResult.message}</p>
-                <dl className="kyc-payment-receipt">
-                  <div>
-                    <dt>Reference</dt>
-                    <dd>{paymentResult.payment?.reference}</dd>
-                  </div>
-                  <div>
-                    <dt>Amount</dt>
-                    <dd>{formatCurrency(paymentResult.payment?.amount)}</dd>
-                  </div>
-                  <div>
-                    <dt>Beneficiary</dt>
-                    <dd>{paymentResult.beneficiary?.accountName}</dd>
-                  </div>
-                  <div>
-                    <dt>Project</dt>
-                    <dd>{paymentResult.holding?.projectName}</dd>
-                  </div>
-                  <div>
-                    <dt>Units owned</dt>
-                    <dd>{paymentResult.holding?.units}</dd>
-                  </div>
-                  <div>
-                    <dt>Status</dt>
-                    <dd>{paymentResult.holding?.status}</dd>
-                  </div>
-                </dl>
-                <p className="kyc-payment-success-note">
-                  This ownership is now visible on the investor&apos;s Investments page (linked to their account /
-                  email / investor ID).
-                </p>
-                <button type="button" className="kyc-payment-submit" onClick={closePaymentGateway}>
-                  Done
-                </button>
-              </div>
-            )}
-          </section>
-        </div>
-      )}
     </section>
   );
 }

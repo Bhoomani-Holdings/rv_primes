@@ -78,6 +78,8 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [photos, setPhotos] = useState([]);
+  const [photoReplacements, setPhotoReplacements] = useState({});
+  const [unavailablePhotoIndexes, setUnavailablePhotoIndexes] = useState(new Set());
   const [videos, setVideos] = useState([]);
   const [mediaError, setMediaError] = useState("");
   const previewUrls = useRef(new Set());
@@ -109,6 +111,8 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
   useEffect(() => {
     if (mode === "create") {
       setForm(emptyForm);
+      setPhotoReplacements({});
+      setUnavailablePhotoIndexes(new Set());
       setError("");
       return;
     }
@@ -133,6 +137,9 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
       longitude: project.longitude == null ? "" : String(project.longitude),
       city: project.city || project.location || ""
     });
+    setPhotoReplacements({});
+    setUnavailablePhotoIndexes(new Set());
+    setMediaError("");
   }, [mode, projectId, projects, projectsLoading]);
 
   useEffect(() => () => {
@@ -238,6 +245,44 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
     });
   };
 
+  const handlePhotoReplacement = (index, event) => {
+    const file = event.target.files?.[0] || null;
+    event.target.value = "";
+    if (!file) return;
+
+    const extension = file.name.split(".").pop()?.toLowerCase();
+    if (!["jpg", "jpeg", "png", "webp"].includes(extension)) {
+      setMediaError("Unsupported image format. Use JPG, JPEG, PNG, or WEBP.");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setMediaError("Image size must be less than 5 MB.");
+      return;
+    }
+
+    const previous = photoReplacements[index];
+    if (previous) {
+      URL.revokeObjectURL(previous.previewUrl);
+      previewUrls.current.delete(previous.previewUrl);
+    }
+    const previewUrl = URL.createObjectURL(file);
+    previewUrls.current.add(previewUrl);
+    setPhotoReplacements((current) => ({ ...current, [index]: { file, previewUrl } }));
+    setMediaError("");
+  };
+
+  const clearPhotoReplacement = (index) => {
+    const replacement = photoReplacements[index];
+    if (!replacement) return;
+    URL.revokeObjectURL(replacement.previewUrl);
+    previewUrls.current.delete(replacement.previewUrl);
+    setPhotoReplacements((current) => {
+      const next = { ...current };
+      delete next[index];
+      return next;
+    });
+  };
+
   const handleSubmit = async (event) => {
     event.preventDefault();
     setSaving(true);
@@ -260,7 +305,16 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
         longitude: form.longitude === "" ? null : Number(form.longitude)
       };
       if (mode === "edit") {
-        const result = await updateProject(projectId, project);
+        const replacements = Object.entries(photoReplacements).map(([index, replacement]) => ({
+          index: Number(index),
+          file: replacement.file
+        }));
+        const result = await updateProject(
+          projectId,
+          project,
+          replacements,
+          videos.map(({ file }) => file)
+        );
         onProjectUpdated(result);
       } else {
         const result = await createProject({
@@ -278,6 +332,7 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
       });
       setPhotos([]);
       setVideos([]);
+      setPhotoReplacements({});
       setMediaError("");
       navigate(basePath);
     } catch (submitError) {
@@ -385,36 +440,98 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
                 )}
                 {mediaError && <p className="project-form-error" role="alert">{mediaError}</p>}
               </fieldset>}
-              {mode === "edit" && (form.photos?.length > 0 || form.videos?.length > 0) && (
-                <div className="project-existing-media">
-                  <div className="project-existing-media-heading">
-                    <strong>Current media</strong>
-                    <span>Saved files stay attached when you edit project details.</span>
-                  </div>
-                  <div className="project-existing-media-grid">
-                    {[...(form.photos || []), ...(form.videos || [])].map((url) => {
-                      const assetUrl = apiAssetUrl(url);
-                      const rawFileName = url.split(/[/?#]/).filter(Boolean).pop() || "Project media";
-                      let fileName = rawFileName;
-                      try {
-                        fileName = decodeURIComponent(rawFileName);
-                      } catch {
-                        // Keep the original filename when a legacy URL has malformed escaping.
-                      }
-                      const isVideo = /\.(mp4|webm|mov)(?:[?#]|$)/i.test(url);
-                      return (
-                        <a className="project-existing-media-item" key={url} href={assetUrl} target="_blank" rel="noreferrer">
-                          {isVideo ? (
-                            <video src={assetUrl} muted preload="metadata" aria-label={fileName} />
-                          ) : (
-                            <img src={assetUrl} alt={fileName} loading="lazy" />
-                          )}
-                          <span>{fileName}</span>
+              {mode === "edit" && (
+                <fieldset className="project-media-section project-edit-media">
+                  <legend>Project Photos &amp; Videos</legend>
+                  {form.photos?.length > 0 ? (
+                    <div className="project-media-grid">
+                      {form.photos.map((url, index) => {
+                        const replacement = photoReplacements[index];
+                        return (
+                          <figure className="project-media-item" key={`${url}-${index}`}>
+                            {replacement ? (
+                              <img src={replacement.previewUrl} alt={`Replacement project photo ${index + 1}`} />
+                            ) : unavailablePhotoIndexes.has(index) ? (
+                              <div className="project-edit-photo-unavailable" aria-label="No image available" />
+                            ) : (
+                              <img
+                                src={apiAssetUrl(url)}
+                                alt={`Project photo ${index + 1}`}
+                                onError={() => setUnavailablePhotoIndexes((current) => new Set(current).add(index))}
+                              />
+                            )}
+                            <figcaption>
+                              {replacement
+                                ? replacement.file.name
+                                : unavailablePhotoIndexes.has(index)
+                                  ? "No image available"
+                                  : url.split("/").pop()}
+                            </figcaption>
+                            <label className="project-edit-photo-change">
+                              {replacement
+                                ? "Choose a different image"
+                                : unavailablePhotoIndexes.has(index) ? "Upload image" : "Change image"}
+                              <input
+                                type="file"
+                                accept=".jpg,.jpeg,.png,.webp"
+                                onChange={(event) => handlePhotoReplacement(index, event)}
+                              />
+                            </label>
+                            {replacement && (
+                              <button
+                                type="button"
+                                className="project-media-remove"
+                                onClick={() => clearPhotoReplacement(index)}
+                              >
+                                Keep current image
+                              </button>
+                            )}
+                          </figure>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <p className="project-edit-media-empty">No project photos are available.</p>
+                  )}
+                  {form.videos?.length > 0 && (
+                    <div className="project-edit-media-videos">
+                      <strong>Current videos</strong>
+                      {form.videos.map((url) => (
+                        <a key={url} href={apiAssetUrl(url)} target="_blank" rel="noreferrer">
+                          {url.split("/").pop()}
                         </a>
-                      );
-                    })}
-                  </div>
-                </div>
+                      ))}
+                    </div>
+                  )}
+                  <label>
+                    Upload videos
+                    <input
+                      type="file"
+                      accept=".mp4,.webm,.mov"
+                      multiple
+                      onChange={(event) => addMedia(event, "video")}
+                    />
+                  </label>
+                  {videos.length > 0 && (
+                    <div className="project-media-grid project-video-grid">
+                      {videos.map(({ file, key, previewUrl }) => (
+                        <figure className="project-media-item" key={key}>
+                          <video src={previewUrl} controls aria-label={`Preview of ${file.name}`} />
+                          <figcaption>{file.name}</figcaption>
+                          <button
+                            type="button"
+                            className="project-media-remove"
+                            aria-label={`Remove ${file.name}`}
+                            onClick={() => removeMedia("video", key)}
+                          >
+                            Remove
+                          </button>
+                        </figure>
+                      ))}
+                    </div>
+                  )}
+                  {mediaError && <p className="project-form-error" role="alert">{mediaError}</p>}
+                </fieldset>
               )}
               <div className="project-form-row">
                 <label>

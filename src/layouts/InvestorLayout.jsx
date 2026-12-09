@@ -196,9 +196,11 @@ export default function InvestorLayout() {
     }
   };
 
-  const menuItems = investorMenuItems.map((item) => item.name === "Notifications"
-    ? { ...item, notification: notificationCount }
-    : item);
+  const menuItems = kycApproved
+    ? investorMenuItems.map((item) => item.name === "Notifications"
+      ? { ...item, notification: notificationCount }
+      : item)
+    : [];
 
   return (
     <div className="investor-layout">

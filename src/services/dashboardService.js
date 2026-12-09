@@ -173,11 +173,25 @@ export const createProject = async ({ project, photos, videos }) => {
   return result;
 };
 
-export const updateProject = async (projectId, updates) => {
+export const updateProject = async (projectId, updates, photoReplacements = [], videos = []) => {
+  const headers = {};
+  let body = JSON.stringify(updates);
+  if (photoReplacements.length > 0 || videos.length > 0) {
+    body = new FormData();
+    body.append("project", JSON.stringify(updates));
+    if (photoReplacements.length > 0) {
+      body.append("photoReplacementIndices", JSON.stringify(photoReplacements.map(({ index }) => index)));
+    }
+    photoReplacements.forEach(({ file }) => body.append("photos", file));
+    videos.forEach((video) => body.append("videos", video));
+  } else {
+    headers["Content-Type"] = "application/json";
+  }
+
   const response = await fetch(`${API_URL}/projects/${projectId}`, {
     method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(updates)
+    headers,
+    body
   });
 
   const result = await response.json();

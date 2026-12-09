@@ -1548,10 +1548,105 @@ app.post("/api/admin/investors/:userId/process-payment", requireStaff("admin", "
   }
 });
 
-app.post("/api/investor/process-payment", requireInvestor, async (_req, res) => {
-  return res.status(503).json({
-    message: "Online payment processing is not configured yet. No payment or investment has been recorded."
-  });
+app.post("/api/investor/process-payment", requireInvestor, async (req, res) => {
+  try {
+    const body = req.body || {};
+    const units = Number(body.units);
+    const investedAmount = Number(body.investedAmount);
+    const currentValue = body.currentValue === undefined || body.currentValue === ""
+      ? investedAmount
+      : Number(body.currentValue);
+    const projectName = String(body.projectName || "").trim();
+    const location = String(body.location || "").trim();
+    const paymentMethod = String(body.paymentMethod || "").trim();
+    const notes = String(body.notes || "").trim();
+
+    if (!projectName || !Number.isFinite(units) || units <= 0 ||
+      !Number.isFinite(investedAmount) || investedAmount <= 0 ||
+      !Number.isFinite(currentValue) || currentValue < 0 || !paymentMethod) {
+      return res.status(400).json({ message: "Enter valid demo investment details." });
+    }
+
+    const data = await readDashboard();
+    const user = (data?.users || []).find((item) => Number(item.id) === req.investor.userId);
+    if (!user) return res.status(404).json({ message: "Investor account not found." });
+    if (!["Approved", "Accept"].includes(user.kycStatus)) {
+      return res.status(403).json({ message: "Investor KYC must be approved before recording a payment." });
+    }
+
+    const project = body.projectId != null
+      ? (data.projects || []).find((item) => String(item.id ?? item._id) === String(body.projectId))
+      : (data.projects || []).find((item) =>
+        String(item.name || "").trim().toLowerCase() === projectName.toLowerCase()
+      );
+    if (!project) return res.status(404).json({ message: "Project not found." });
+
+    const totalUnits = Number(project.totalUnits);
+    const soldUnits = Number(project.soldUnits || 0);
+    const pricePerUnit = totalUnits > 0 ? Number(project.currentValue) / totalUnits : NaN;
+    const expectedAmount = Math.round(pricePerUnit * units);
+    if (!Number.isFinite(pricePerUnit) || pricePerUnit <= 0 ||
+      units > totalUnits - soldUnits || Math.abs(expectedAmount - investedAmount) > 1) {
+      return res.status(400).json({
+        message: "Demo amount or units do not match current project availability and pricing."
+      });
+    }
+
+    const reference = `BH-DEMO-${Date.now()}-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
+    const purchasedAt = new Date();
+    const holding = await InvestorHolding.create({
+      userId: req.investor.userId,
+      projectName: project.name,
+      location: location || project.city || project.location || project.address || "",
+      unit: String(body.unit || `Unit-${units}`).trim(),
+      purchasedAt,
+      units,
+      investedAmount,
+      currentValue,
+      status: "Active"
+    });
+    const ledgerEntry = await InvestorLedgerEntry.create({
+      userId: req.investor.userId,
+      type: "Investment",
+      description: `Demo payment via ${paymentMethod} for ${project.name}${notes ? `. ${notes}` : ""}`.slice(0, 200),
+      projectName: project.name,
+      amount: investedAmount,
+      status: "Completed",
+      reference
+    });
+
+    project.soldUnits = soldUnits + units;
+    await saveDashboard(data);
+    return res.status(201).json({
+      success: true,
+      demo: true,
+      message: "Demo payment recorded successfully. No real money was charged.",
+      payment: {
+        reference,
+        amount: investedAmount,
+        method: paymentMethod,
+        status: "Demo completed",
+        mode: "demo",
+        charged: false,
+        settledAt: purchasedAt.toISOString()
+      },
+      holding: {
+        id: holding._id,
+        projectName: holding.projectName,
+        location: holding.location,
+        unit: holding.unit,
+        units: holding.units,
+        investedAmount: holding.investedAmount,
+        currentValue: holding.currentValue,
+        status: holding.status,
+        purchasedAt: holding.purchasedAt
+      },
+      ledgerReference: ledgerEntry.reference
+    });
+  } catch (error) {
+    console.error("Unable to record demo investor payment:", error);
+    return res.status(500).json({ message: "Unable to record demo payment." });
+  }
 });
 
 app.delete("/api/investor/session", requireInvestor, async (req, res) => {
@@ -1626,34 +1721,26 @@ app.get("/api/investor/withdrawals", requireInvestor, async (req, res) => {
 
 app.get("/api/investor/documents", requireInvestor, async (req, res) => {
   try {
-    const [data, approval, landHolding] = await Promise.all([
-      readDashboard(),
-      KycApproval.findOne({ userId: req.investor.userId }).select("facePhotos").lean(),
-      InvestorHolding.findOne({ userId: req.investor.userId }).select("_id").lean()
-    ]);
-    const user = (data?.users || []).find((item) => Number(item.id) === req.investor.userId);
-    if (!user) return res.status(404).json({ message: "Investor account not found." });
-    if (!landHolding) return res.json({ eligibleForLandDocuments: false, documents: [] });
+    const holdings = await InvestorHolding.find({ userId: req.investor.userId })
+      .sort({ purchasedAt: -1, createdAt: -1 })
+      .lean();
 
-    const kycDetails = user.kycDetails || {};
-    const documentFields = [
-      ["uploadpancard", "PAN Card"],
-      ["selfiephoto", "Selfie"],
-      ["uploadaadhaar", "Aadhaar Front"],
-      ["uploadaddressproof", "Aadhaar Back"]
-    ];
-    const documents = documentFields
-      .map(([field, name]) => ({ name, url: kycDetails[field] }))
-      .filter((document) => typeof document.url === "string" && document.url.trim())
-      .map((document) => ({ ...document, url: document.url.trim() }));
-    const facePhotos = approval?.facePhotos || kycDetails.facePhotos || {};
-    for (const [angle, name] of [["front", "Face Verification - Front"], ["left", "Face Verification - Left"], ["right", "Face Verification - Right"]]) {
-      const photo = facePhotos[angle];
-      const url = typeof photo === "string" ? photo : photo?.url;
-      if (typeof url === "string" && url.trim()) documents.push({ name, url: url.trim() });
-    }
+    const propertyDocuments = holdings.map((holding) => ({
+      id: String(holding._id),
+      name: `Sale Deed - ${holding.projectName}`,
+      projectName: holding.projectName,
+      location: holding.location,
+      unit: holding.unit,
+      units: holding.units,
+      investedAmount: holding.investedAmount,
+      status: holding.status,
+      purchasedAt: holding.purchasedAt
+    }));
 
-    return res.json({ eligibleForLandDocuments: true, documents });
+    return res.json({
+      eligibleForLandDocuments: propertyDocuments.length > 0,
+      propertyDocuments
+    });
   } catch (error) {
     console.error("Unable to load investor documents:", error);
     return res.status(500).json({ message: "Unable to load KYC documents." });
@@ -2011,17 +2098,31 @@ app.patch("/api/users/:id/kyc-status", requireStaff("admin", "manager"), async (
   }
 });
 
-app.patch("/api/projects/:id", async (req, res) => {
+app.patch("/api/projects/:id", parseProjectUpload, async (req, res) => {
   try {
+    let body = req.body || {};
+    const replacementIndicesValue = body.photoReplacementIndices;
+    if (typeof body.project === "string") {
+      try {
+        body = JSON.parse(body.project);
+      } catch {
+        removeUploadedFiles(req.files);
+        return res.status(400).json({ message: "Enter valid project details" });
+      }
+    }
+
+    const replacementPhotos = req.files?.photos || [];
+    const uploadedVideos = req.files?.videos || [];
     const data = await readDashboard();
     const projectIndex = data.projects.findIndex((item) => Number(item.id) === Number(req.params.id));
     if (projectIndex === -1) {
+      removeUploadedFiles(req.files);
       return res.status(404).json({ message: "Project not found" });
     }
 
     const project = data.projects[projectIndex];
-    const body = req.body || {};
     if (Object.keys(body).length === 0) {
+      removeUploadedFiles(req.files);
       return res.status(400).json({ message: "No project fields to update" });
     }
 
@@ -2072,7 +2173,34 @@ app.patch("/api/projects/:id", async (req, res) => {
       typeof description !== "string" ||
       (pincode !== "" && (typeof pincode !== "string" || !/^[1-9][0-9]{5}$/.test(pincode))) ||
       !["Active", "Inactive"].includes(status)) {
+      removeUploadedFiles(req.files);
       return res.status(400).json({ message: "Enter valid project details" });
+    }
+
+    let photoReplacementIndices = [];
+    if (replacementPhotos.length > 0) {
+      try {
+        photoReplacementIndices = JSON.parse(replacementIndicesValue || "[]");
+      } catch {
+        removeUploadedFiles(req.files);
+        return res.status(400).json({ message: "Select a valid project image to replace." });
+      }
+
+      const currentPhotos = Array.isArray(project.photos) ? project.photos : [];
+      const indicesAreValid = Array.isArray(photoReplacementIndices) &&
+        photoReplacementIndices.length === replacementPhotos.length &&
+        new Set(photoReplacementIndices).size === photoReplacementIndices.length &&
+        photoReplacementIndices.every((index) =>
+          Number.isInteger(index) && index >= 0 && index < currentPhotos.length
+        );
+      if (!indicesAreValid) {
+        removeUploadedFiles(req.files);
+        return res.status(400).json({ message: "Select a valid project image to replace." });
+      }
+      if (replacementPhotos.some((file) => file.size > maxImageSize)) {
+        removeUploadedFiles(req.files);
+        return res.status(400).json({ message: "Image size must be less than 5 MB." });
+      }
     }
 
     data.stats.totalUnits += totalUnits - Number(project.totalUnits || 0);
@@ -2103,12 +2231,26 @@ app.patch("/api/projects/:id", async (req, res) => {
       pincode
     };
 
+    if (replacementPhotos.length > 0) {
+      nextProject.photos = Array.isArray(project.photos) ? [...project.photos] : [];
+      photoReplacementIndices.forEach((index, replacementIndex) => {
+        nextProject.photos[index] = `/uploads/${replacementPhotos[replacementIndex].filename}`;
+      });
+    }
+    if (uploadedVideos.length > 0) {
+      nextProject.videos = [
+        ...(Array.isArray(project.videos) ? project.videos : []),
+        ...uploadedVideos.map((file) => `/uploads/${file.filename}`)
+      ];
+    }
+
     data.projects[projectIndex] = nextProject;
     await saveDashboard(data);
 
     res.json({ project: nextProject, stats: { totalUnits: data.stats.totalUnits } });
   } catch (error) {
     console.error(error);
+    removeUploadedFiles(req.files);
     res.status(500).json({ message: "Unable to update project" });
   }
 });

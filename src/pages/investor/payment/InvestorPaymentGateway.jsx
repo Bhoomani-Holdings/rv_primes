@@ -85,7 +85,7 @@ export default function InvestorPaymentGateway() {
     const units = Number(form.units) || 1;
     setForm((f) => ({
       ...f,
-      projectId: String(project.id),
+      projectId: String(project.id ?? project._id),
       projectName: project.name || "",
       location: project.city || project.location || project.address || "",
       investedAmount: pricePerUnit ? String(Math.round(pricePerUnit * units)) : f.investedAmount,
@@ -98,7 +98,7 @@ export default function InvestorPaymentGateway() {
     setForm((f) => {
       const next = { ...f, [name]: value };
       if (name === "units" && f.projectId) {
-        const project = projects.find((p) => String(p.id) === String(f.projectId));
+        const project = projects.find((p) => String(p.id ?? p._id) === String(f.projectId));
         if (project && Number(project.totalUnits) > 0) {
           const pricePerUnit = Number(project.currentValue) / Number(project.totalUnits);
           const units = Number(value) || 0;
@@ -135,6 +135,7 @@ export default function InvestorPaymentGateway() {
     try {
       await new Promise((r) => setTimeout(r, 1600));
       const paymentResult = await processInvestorSelfPayment({
+        projectId: form.projectId,
         projectName: form.projectName.trim(),
         location: form.location.trim(),
         unit: form.unit.trim() || `Unit-${units}`,
@@ -175,24 +176,24 @@ export default function InvestorPaymentGateway() {
           <p className="inv-pay-brand">Bhoomani Holdings</p>
           <h1>Complete your investment payment</h1>
           <p className="inv-pay-lead">
-            Welcome, <strong>{investorName}</strong>. Your KYC is approved. Settle payment to the company account
-            to unlock your investor dashboard and property documents.
+            Welcome, <strong>{investorName}</strong>. Your KYC is approved. Use demo mode to record a sample investment
+            and unlock your investor dashboard. No money will be collected.
           </p>
         </header>
 
         <section className="inv-pay-card" aria-labelledby="inv-pay-title">
           <div className="inv-pay-card-head">
             <h2 id="inv-pay-title">
-              {step === "success" ? "Payment successful" : "Payment Gateway"}
+              {step === "success" ? "Demo payment recorded" : "Payment Gateway"}
             </h2>
-            <span className="inv-pay-badge">Secure settlement</span>
+            <span className="inv-pay-badge">Demo mode</span>
           </div>
 
           {step === "form" && (
             <form className="inv-pay-form" onSubmit={submit}>
               <div className="inv-pay-beneficiary">
-                <strong>Pay to: Bhoomani Holdings – CEO Settlement Account</strong>
-                <span>UPI: bhoomaniholdings@hdfcbank · A/c ******7842 · IFSC HDFC0001234</span>
+                <strong>Demo payment mode</strong>
+                <span>No real payment will be collected. Submitting creates a simulated investment record for testing.</span>
               </div>
 
               <label>
@@ -270,7 +271,7 @@ export default function InvestorPaymentGateway() {
               )}
 
               <button type="submit" className="inv-pay-submit" disabled={busy}>
-                Pay to Bhoomani Holdings
+                Simulate payment
               </button>
             </form>
           )}
@@ -278,8 +279,8 @@ export default function InvestorPaymentGateway() {
           {step === "processing" && (
             <div className="inv-pay-processing">
               <div className="inv-pay-spinner" aria-hidden="true" />
-              <p>Processing payment…</p>
-              <small>Settling to Bhoomani Holdings CEO settlement account</small>
+              <p>Simulating payment…</p>
+              <small>No real payment will be collected</small>
             </div>
           )}
 
@@ -288,7 +289,7 @@ export default function InvestorPaymentGateway() {
               <div className="inv-pay-success-icon" aria-hidden="true">
                 ✓
               </div>
-              <h3>Payment completed</h3>
+              <h3>Demo payment recorded</h3>
               <p>{result.message}</p>
               <dl className="inv-pay-receipt">
                 <div>
@@ -309,7 +310,7 @@ export default function InvestorPaymentGateway() {
                 </div>
               </dl>
               <p className="inv-pay-success-note">
-                Your dashboard is now unlocked. Property sale deed documents will appear under Documents.
+                This was a simulated transaction; no money was charged. Your investor dashboard is now unlocked.
               </p>
               <button type="button" className="inv-pay-submit" onClick={goToDashboard}>
                 Open investor dashboard

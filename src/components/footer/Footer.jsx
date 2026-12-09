@@ -1,6 +1,5 @@
 import React,{useState} from "react";
 import { Link } from "react-router-dom";
-import bhoomaniLogo from "../../assets/bhoomani-logo.png";
 import { ROUTES } from "../../routes/routesPath";
 import "./Footer.css";
 
@@ -12,7 +11,7 @@ function Footer() {
                     {/* Left Section */}
                     <div className="footer-brand">
                         <div className="footer-logo">
-                            <img className="footer-icon" src={bhoomaniLogo} alt="Bhoomani Holdings logo" />
+                            <img className="footer-icon" src="/Bhoomani%20Holdings%20LOGO.png" alt="Bhoomani Holdings logo" />
                             <h2>Bhoomani Holdings</h2>
                         </div>
 

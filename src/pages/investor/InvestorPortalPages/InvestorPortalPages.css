@@ -714,10 +714,7 @@
 
 /* Documents: KYC/face left · property sale deeds right */
 .investor-portal__documents-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
-  gap: 20px;
-  align-items: start;
+  display: block;
 }
 
 .investor-portal__documents-col {

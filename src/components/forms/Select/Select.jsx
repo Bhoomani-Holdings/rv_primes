@@ -2,7 +2,7 @@ import React from 'react'
 import './Select.css'
 
 export const Select = ({
-    label, name, value, error, handleChange, options=[], values, validationRules = []
+    label, name, value, error, handleChange, options=[], values, autoComplete, validationRules = []
 }) => {
     const isRequired = validationRules.includes("REQUIRED")
 
@@ -12,7 +12,7 @@ export const Select = ({
                 {label}
                 {isRequired && <span className="select-required" aria-hidden="true">*</span>}
             </label>
-            <select onChange={handleChange} name={name} value={value} required={isRequired}>
+            <select id={name} onChange={handleChange} name={name} value={value} required={isRequired} autoComplete={autoComplete}>
                 <option value="">Select</option>
                 {
                     options.map((opt, index) => {
