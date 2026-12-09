@@ -169,6 +169,7 @@ export const Input = ({
     preview,
     handleChange,
     onBlur,
+    autoComplete,
     onRemove,
     validationRules = []
 }) => {
@@ -250,6 +251,7 @@ export const Input = ({
                             }
                             name={name}
                             value={value}
+                            autoComplete={autoComplete}
                             onChange={
                                 handleChange
                             }
@@ -266,6 +268,7 @@ export const Input = ({
                             placeholder={placeholder}
                             name={name}
                             value={value}
+                            autoComplete={autoComplete}
                             onChange={handleChange}
                             onBlur={onBlur}
                         />
@@ -286,6 +289,7 @@ export const Input = ({
                                 placeholder={placeholder}
                                 name={name}
                                 value={value}
+                                autoComplete={autoComplete}
                                 onChange={handleChange}
                             />
 

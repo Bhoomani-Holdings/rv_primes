@@ -29,7 +29,7 @@
     "validationRules": ["REQUIRED",  "FILE_UPLOAD"]
   },
   {
-    "label": "Selfie / Photo Upload",
+    "label": "Photo Upload",
     "name": "selfiephoto",
     "type": "file",
     "tag": "input",

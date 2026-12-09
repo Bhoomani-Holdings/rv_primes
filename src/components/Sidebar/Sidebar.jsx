@@ -1,5 +1,4 @@
 import { FiBell, FiMessageCircle, FiX } from "react-icons/fi";
-import bhoomaniLogo from "../../assets/bhoomani-logo.png";
 import "./Sidebar.css";
 
 const adminItems = [
@@ -39,7 +38,7 @@ function Sidebar({
         aria-label="Primary navigation"
       >
         <div className="logo">
-          <img className="logo-image" src={bhoomaniLogo} alt="" />
+          <img className="logo-image" src="/Bhoomani%20Holdings%20LOGO.png" alt="" />
           <span className="logo-text">{brand}</span>
           {onClose && (
             <button

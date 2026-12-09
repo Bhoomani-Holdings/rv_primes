@@ -7,7 +7,6 @@ import {
   FiCheckCircle,
   FiClock,
   FiCreditCard,
-  FiDownload,
   FiFileText,
   FiHelpCircle,
   FiRefreshCw,
@@ -25,7 +24,6 @@ import {
   getInvestorTransactions,
   getInvestorWallet,
   getInvestorWithdrawals,
-  investorDocumentUrl,
   markInvestorNotificationsRead
 } from "../../../services/investorService";
 import "./InvestorPortalPages.css";
@@ -375,31 +373,6 @@ function InvestorPortalPage({ page }) {
 
       {!loading && !error && page === "documents" && (
         <div className="investor-portal__documents-layout">
-          <section className="investor-portal__documents-col investor-portal__documents-col--kyc">
-            <div className="investor-portal__panel-heading">
-              <div>
-                <h2>KYC &amp; face verification</h2>
-                <p>Identity documents and face captures on file</p>
-              </div>
-            </div>
-            <div className="investor-portal__document-grid">
-              {(data?.documents || []).length === 0
-                ? <div className="investor-portal__empty">No KYC documents are available in your account.</div>
-                : data.documents.map((document) => (
-                  <article className="investor-portal__document-card" key={`${document.name}-${document.url}`}>
-                    <span className="investor-portal__document-icon"><FiFileText aria-hidden="true" /></span>
-                    <div>
-                      <h2>{document.name}</h2>
-                      <p>{document.category === "face" ? "Face verification" : "KYC document"}</p>
-                    </div>
-                    <a href={investorDocumentUrl(document.url)} target="_blank" rel="noopener noreferrer" aria-label={`Open ${document.name}`}>
-                      <FiDownload aria-hidden="true" />
-                    </a>
-                  </article>
-                ))}
-            </div>
-          </section>
-
           <section className="investor-portal__documents-col investor-portal__documents-col--property">
             <div className="investor-portal__panel-heading">
               <div>

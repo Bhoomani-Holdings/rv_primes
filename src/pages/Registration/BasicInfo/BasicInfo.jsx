@@ -81,8 +81,31 @@ const countryNamesByCallingCode = {
   "998": "Uzbekistan"
 };
 
+const getBasicAutoComplete = (name) => ({
+  firstname: "given-name",
+  lastname: "family-name",
+  relativeRelation: "off",
+  relativeName: "name",
+  mobileNumber: "tel-national",
+  email: "email",
+  password: "new-password",
+  confirmPassword: "new-password",
+  dateofbirth: "bday",
+  gender: "sex"
+}[name] || "off");
+
+const getAddressAutoComplete = (name) => ({
+  address: "street-address",
+  address1: "address-line1",
+  country: "country-name",
+  state: "address-level1",
+  city: "address-level2",
+  pincode: "postal-code"
+}[name] || "off");
+
 export default function BasicInfo() {
   const navigate = useNavigate();
+  const formContainerRef = useRef(null);
   const dispatch = useDispatch();
   const savedBasicInfo = useSelector((state) => state.registration.basicInfo || {});
   const savedAddressInfo = useSelector((state) => state.registration.addressInfo || {});
@@ -122,6 +145,76 @@ export default function BasicInfo() {
   });
   const country = addressData.find((field) => field.name === "country")?.value || "";
   const { states } = useStates(country);
+
+  useEffect(() => {
+    const container = formContainerRef.current;
+    const syncAutofilledValues = () => {
+      if (!container) return;
+
+      const countryCodeElement = container.querySelector("#mobile-country-code");
+      if (countryCodeElement instanceof HTMLSelectElement && countryCodes.includes(countryCodeElement.value)) {
+        setCountryCode(countryCodeElement.value);
+      }
+
+      setFormData((current) => {
+        let changed = false;
+        const updated = current.map((field) => {
+          const element = container.querySelector(`[name="${field.name}"]`);
+          if (!(element instanceof HTMLInputElement || element instanceof HTMLSelectElement)) return field;
+          if (element === document.activeElement) return field;
+
+          let domValue = element.value;
+          if (field.name === "mobileNumber" && domValue) {
+            const matchingCode = countryCodes
+              .filter((code) => domValue.startsWith(`+${code}`))
+              .sort((a, b) => b.length - a.length)[0];
+            if (matchingCode) {
+              domValue = domValue.slice(matchingCode.length + 1);
+              setCountryCode(matchingCode);
+            }
+          }
+          if (field.name === "firstname" || field.name === "lastname") {
+            domValue = domValue
+              .split(" ")
+              .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+              .join(" ");
+          }
+          if (domValue === field.value) return field;
+          changed = true;
+          return { ...field, value: domValue, error: "" };
+        });
+        return changed ? updated : current;
+      });
+
+      setAddressData((current) => {
+        let changed = false;
+        const updated = current.map((field) => {
+          const element = container.querySelector(`[name="${field.name}"]`);
+          if (!(element instanceof HTMLInputElement || element instanceof HTMLSelectElement || element instanceof HTMLTextAreaElement)) return field;
+          if (element === document.activeElement || element.value === field.value) return field;
+          changed = true;
+          return { ...field, value: element.value, error: "" };
+        });
+        return changed ? updated : current;
+      });
+    };
+
+    syncAutofilledValues();
+    const intervalId = window.setInterval(syncAutofilledValues, 500);
+    const handleAutofillEvent = () => syncAutofilledValues();
+    window.addEventListener("pageshow", handleAutofillEvent);
+    document.addEventListener("animationstart", handleAutofillEvent);
+    container?.addEventListener("input", handleAutofillEvent);
+    container?.addEventListener("change", handleAutofillEvent);
+
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener("pageshow", handleAutofillEvent);
+      document.removeEventListener("animationstart", handleAutofillEvent);
+      container?.removeEventListener("input", handleAutofillEvent);
+      container?.removeEventListener("change", handleAutofillEvent);
+    };
+  }, []);
 
   useEffect(() => {
     if (!showSuccessPopup) return undefined;
@@ -229,7 +322,7 @@ export default function BasicInfo() {
   };
 
   return (
-    <div className={styles.basicContainer}>
+    <div ref={formContainerRef} className={styles.basicContainer}>
       <h2 className={styles.basicTitle}>Registration Form</h2>
       <p className={styles.basicSubtitle}>Please fill in the details below</p>
 
@@ -248,6 +341,7 @@ export default function BasicInfo() {
                     name={item.name}
                     type="date"
                     value={item.value}
+                    autoComplete={getBasicAutoComplete(item.name)}
                     onChange={handleDateOfBirthChange}
                     required
                   />
@@ -263,6 +357,7 @@ export default function BasicInfo() {
                     <select
                       id="mobile-country-code"
                       aria-label="Country code"
+                      autoComplete="tel-country-code"
                       value={countryCode}
                       onChange={(event) => setCountryCode(event.target.value)}
                     >
@@ -273,7 +368,7 @@ export default function BasicInfo() {
                       ))}
                     </select>
                   </label>
-                  <Input {...item} handleChange={handleBasicChange} />
+                  <Input {...item} autoComplete={getBasicAutoComplete(item.name)} handleChange={handleBasicChange} />
                 </div>
               );
             }
@@ -283,11 +378,12 @@ export default function BasicInfo() {
               const emailField = formData.find((field) => field.name === "email");
               return (
                 <div className={styles.relationRow} key={item.name}>
-                  <Select {...item} handleChange={handleBasicChange} />
-                  {relativeName && <Input {...relativeName} handleChange={handleBasicChange} />}
+                  <Select {...item} autoComplete={getBasicAutoComplete(item.name)} handleChange={handleBasicChange} />
+                  {relativeName && <Input {...relativeName} autoComplete={getBasicAutoComplete(relativeName.name)} handleChange={handleBasicChange} />}
                   {emailField && (
                     <Input
                       {...emailField}
+                      autoComplete={getBasicAutoComplete(emailField.name)}
                       handleChange={handleBasicChange}
                       onBlur={handleEmailBlur}
                     />
@@ -299,9 +395,9 @@ export default function BasicInfo() {
             if (item.name === "relativeName" || item.name === "email") return null;
 
             if (item.tag === "select") {
-              return <Select key={item.name} {...item} handleChange={handleBasicChange} />;
+              return <Select key={item.name} {...item} autoComplete={getBasicAutoComplete(item.name)} handleChange={handleBasicChange} />;
             }
-            return <Input key={item.name} {...item} handleChange={handleBasicChange} onBlur={item.name === "email" ? handleEmailBlur : undefined} />;
+            return <Input key={item.name} {...item} autoComplete={getBasicAutoComplete(item.name)} handleChange={handleBasicChange} onBlur={item.name === "email" ? handleEmailBlur : undefined} />;
           })}
         </div>
       </div>
@@ -315,7 +411,7 @@ export default function BasicInfo() {
               options: item.name === "country" ? countries : item.name === "state" ? states : item.options || []
             };
             if (item.type === "textarea") {
-              return <TextArea key={item.name} {...updatedItem} onChange={handleAddressChange} />;
+              return <TextArea key={item.name} {...updatedItem} autoComplete={getAddressAutoComplete(item.name)} onChange={handleAddressChange} />;
             }
             if (item.name === "state" && country && states.length === 0) {
               return (
@@ -324,18 +420,20 @@ export default function BasicInfo() {
                   {...updatedItem}
                   type="text"
                   placeholder="Enter state, province, or region"
+                  autoComplete={getAddressAutoComplete(updatedItem.name)}
                   handleChange={handleAddressChange}
                 />
               );
             }
             if (item.type === "select") {
-              return <Select key={item.name} {...updatedItem} handleChange={handleAddressChange} />;
+              return <Select key={item.name} {...updatedItem} autoComplete={getAddressAutoComplete(updatedItem.name)} handleChange={handleAddressChange} />;
             }
             return (
               <Input
                 key={item.name}
                 {...updatedItem}
                 type={item.inputType || "text"}
+                autoComplete={getAddressAutoComplete(updatedItem.name)}
                 handleChange={handleAddressChange}
               />
             );

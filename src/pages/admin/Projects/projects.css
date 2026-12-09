@@ -205,6 +205,52 @@
   white-space: nowrap;
 }
 
+.project-edit-media {
+  gap: 12px;
+}
+
+.project-edit-photo-change {
+  gap: 5px !important;
+  color: #155ac7 !important;
+  font-size: 12px !important;
+}
+
+.project-edit-photo-change input[type="file"] {
+  min-height: 0;
+  padding: 4px 0;
+  font-size: 11px;
+}
+
+.project-edit-photo-unavailable {
+  display: grid;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  place-items: center;
+  background: #f1f5f9;
+  color: #64748b;
+  font-size: 12px;
+  text-align: center;
+}
+
+.project-edit-media-empty {
+  margin: 0;
+  color: #64748b;
+  font-size: 13px;
+}
+
+.project-edit-media-videos {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  color: #435064;
+  font-size: 12px;
+}
+
+.project-edit-media-videos a {
+  overflow-wrap: anywhere;
+  color: #155ac7;
+}
+
 .project-media-remove {
   justify-self: start;
   padding: 4px 0;
@@ -215,67 +261,6 @@
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
-}
-
-.project-existing-media {
-  display: grid;
-  gap: 12px;
-  min-width: 0;
-  padding: 14px;
-  border: 1px solid #dce2e9;
-  border-radius: 6px;
-  background: #f8fafc;
-}
-
-.project-existing-media-heading {
-  display: grid;
-  gap: 4px;
-}
-
-.project-existing-media-heading strong {
-  color: #202b38;
-  font-size: 14px;
-}
-
-.project-existing-media-heading span {
-  color: #64748b;
-  font-size: 12px;
-}
-
-.project-existing-media-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
-  gap: 10px;
-}
-
-.project-existing-media-item {
-  display: grid;
-  gap: 6px;
-  min-width: 0;
-  overflow: hidden;
-  padding: 7px;
-  border: 1px solid #dce2e9;
-  border-radius: 6px;
-  background: #fff;
-  color: #155ac7;
-  font-size: 12px;
-  text-decoration: none;
-}
-
-.project-existing-media-item img,
-.project-existing-media-item video {
-  width: 100%;
-  aspect-ratio: 4 / 3;
-  object-fit: cover;
-  background: #161616;
-}
-
-.project-existing-media-item span {
-  overflow-wrap: anywhere;
-}
-
-.project-existing-media-item:hover span {
-  text-decoration: underline;
 }
 
 .project-editor-form label {
