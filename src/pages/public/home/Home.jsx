@@ -2,11 +2,12 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ROUTES } from '../../../routes/routesPath';
 import { getProjects } from '../../../services/dashboardService';
+import { getHomeMedia } from '../../../services/homeMediaService';
+import { apiAssetUrl } from '../../../config/api';
 import './Home.css';
 import realEstateImg from '../../../assets/ecosystem/real-estate.jpg';
 import fuelEnergyImg from '../../../assets/ecosystem/fuel-energy.jpg';
 import farmlandImg from '../../../assets/ecosystem/farmland.jpg';
-import solarEnergyImg from '../../../assets/ecosystem/solar-energy.jpg';
 import commercialImg from '../../../assets/ecosystem/commercial.jpg';
 import futureVenturesImg from '../../../assets/ecosystem/future-ventures.jpg';
 import futureVenturesVideo from '../../../assets/ecosystem/future-ventures-horizontal.mp4';
@@ -23,7 +24,7 @@ const ecosystemAssets = [
     desc: 'Premium residential and commercial properties across major metros.',
     cta: 'Learn More →',
     image: realEstateImg,
-    video: futureVenturesVideo,
+    imageKey: 'ecosystemRealEstate',
     alt: 'Residential high-rise towers',
   },
   {
@@ -33,7 +34,7 @@ const ecosystemAssets = [
     desc: 'Strategic investments in renewable and conventional energy.',
     cta: 'Learn More →',
     image: fuelEnergyImg,
-    video: futureVenturesVideo,
+    imageKey: 'ecosystemFuelEnergy',
     alt: 'Modern fuel and EV fast-charging station',
   },
   {
@@ -43,7 +44,7 @@ const ecosystemAssets = [
     desc: 'Agricultural land with modern farming practices and sustainability.',
     cta: 'Learn More →',
     image: farmlandImg,
-    video: futureVenturesVideo,
+    imageKey: 'ecosystemFarmland',
     alt: 'Aerial view of modern farmland with greenhouses and wind turbines',
   },
   {
@@ -53,7 +54,7 @@ const ecosystemAssets = [
     desc: 'High-yield commercial spaces in prime business districts.',
     cta: 'Learn More →',
     image: commercialImg,
-    video: futureVenturesVideo,
+    imageKey: 'ecosystemCommercial',
     alt: 'Commercial towers in a city business district',
   },
   {
@@ -63,7 +64,7 @@ const ecosystemAssets = [
     desc: "Exploring new-age businesses and emerging opportunities that will define tomorrow's economy.",
     cta: 'Explore →',
     image: futureVenturesImg,
-    video: futureVenturesVideo,
+    imageKey: 'ecosystemFutureVentures',
     alt: 'Future Ventures: a plant growing inside a glass dome above a city skyline',
     fullWidth: true,
   },
@@ -111,12 +112,18 @@ function ProjectArtwork({ category }) {
   );
 }
 
+const configuredMediaUrl = (media) => {
+  const url = typeof media === 'string' ? media : media?.url;
+  return url ? apiAssetUrl(url) : '';
+};
+
 export default function Home() {
   const navigate = useNavigate();
   const location = useLocation();
   const videoRefs = useRef({});
   const projectsViewportRef = useRef(null);
   const [projects, setProjects] = useState([]);
+  const [homeMedia, setHomeMedia] = useState({});
   const [projectsLoading, setProjectsLoading] = useState(true);
   const [projectsError, setProjectsError] = useState('');
   const [isSignupStepsOpen, setIsSignupStepsOpen] = useState(false);
@@ -143,6 +150,20 @@ export default function Home() {
         if (!cancelled) setProjectsLoading(false);
       });
 
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    getHomeMedia()
+      .then((media) => {
+        if (!cancelled) setHomeMedia(media);
+      })
+      .catch((mediaError) => {
+        console.error('Unable to load homepage media configuration:', mediaError);
+      });
     return () => {
       cancelled = true;
     };
@@ -176,6 +197,9 @@ export default function Home() {
       video.currentTime = 0;
     });
   };
+  const heroBackground = configuredMediaUrl(homeMedia.heroBackground) || heroBgImg;
+  const ecosystemVideo = configuredMediaUrl(homeMedia.ecosystemPreviewVideo) || futureVenturesVideo;
+  const storyVideo = configuredMediaUrl(homeMedia.storyVideo);
 
   return (
     <>
@@ -184,7 +208,7 @@ export default function Home() {
       <section className="hero">
         <img
           className="hero-bg-img"
-          src={heroBgImg}
+          src={heroBackground}
           alt=""
           aria-hidden="true"
           fetchPriority="high"
@@ -303,19 +327,19 @@ export default function Home() {
                 to={`${ROUTES.SECTORS}/${asset.slug}`}
                 key={asset.name}
                 className={`asset-card${asset.fullWidth ? ' full-width' : ''}`}
-                onPointerEnter={() => asset.video && playCardVideo(asset.name)}
-                onPointerLeave={() => asset.video && resetCardVideo(asset.name)}
-                onFocus={() => asset.video && playCardVideo(asset.name)}
-                onBlur={() => asset.video && resetCardVideo(asset.name)}
+                onPointerEnter={() => ecosystemVideo && playCardVideo(asset.name)}
+                onPointerLeave={() => ecosystemVideo && resetCardVideo(asset.name)}
+                onFocus={() => ecosystemVideo && playCardVideo(asset.name)}
+                onBlur={() => ecosystemVideo && resetCardVideo(asset.name)}
               >
                 <img
                   className="asset-bg"
-                  src={asset.image}
+                  src={configuredMediaUrl(homeMedia[asset.imageKey]) || asset.image}
                   alt={asset.alt}
                   loading="lazy"
                   decoding="async"
                 />
-                {asset.video && (
+                {ecosystemVideo && (
                   <div className="asset-video-shell" aria-hidden="true">
                     <video
                       ref={(video) => {
@@ -327,7 +351,7 @@ export default function Home() {
                         }
                       }}
                       className="asset-video asset-video-backdrop"
-                      src={asset.video}
+                      src={ecosystemVideo}
                       muted
                       loop
                       playsInline
@@ -343,7 +367,7 @@ export default function Home() {
                         }
                       }}
                       className="asset-video asset-video-foreground"
-                      src={asset.video}
+                      src={ecosystemVideo}
                       muted
                       loop
                       playsInline
@@ -395,7 +419,7 @@ export default function Home() {
                 <article className="project-card" key={project.id}>
                   <div className={`project-img ${projectCategoryClasses[category] || 'proj-real-estate'}`}>
                     {image ? (
-                      <img className="project-img-photo" src={image} alt={project.name || 'Project'} loading="lazy" />
+                      <img className="project-img-photo" src={apiAssetUrl(image)} alt={project.name || 'Project'} loading="lazy" />
                     ) : (
                       <ProjectArtwork category={category} />
                     )}
@@ -551,14 +575,18 @@ export default function Home() {
           <a href="#" className="btn-dark">Learn Our Story</a>
         </div>
         <div className="about-right-strip">
-          <div className="about-visual">
-            <div className="play-btn">▶</div>
+          <div className={`about-visual${storyVideo ? ' has-video' : ''}`}>
+            {storyVideo ? (
+              <video className="about-feature-video" src={storyVideo} controls playsInline preload="metadata" />
+            ) : (
+              <div className="play-btn" aria-hidden="true">▶</div>
+            )}
           </div>
         </div>
       </div>
 
       {/* PRESS SECTION */}
-      <FeaturedIn />
+      <FeaturedIn homeMedia={homeMedia} />
 
       {/* CTA BANNER */}
       <div className="cta-banner">

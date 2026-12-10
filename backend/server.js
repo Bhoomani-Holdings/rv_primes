@@ -37,7 +37,8 @@ const dashboardSchema = new mongoose.Schema({
   careerPosts: { type: [mongoose.Schema.Types.Mixed], default: [] },
   careerApplications: { type: [mongoose.Schema.Types.Mixed], default: [] },
   employees: { type: [mongoose.Schema.Types.Mixed], default: [] },
-  users: { type: [mongoose.Schema.Types.Mixed], default: [] }
+  users: { type: [mongoose.Schema.Types.Mixed], default: [] },
+  homeMedia: { type: mongoose.Schema.Types.Mixed, default: {} }
 }, { collection: "dashboard", versionKey: false });
 const Dashboard = mongoose.model("Dashboard", dashboardSchema);
 const employeeSchema = new mongoose.Schema({
@@ -376,7 +377,8 @@ const initializeDatabase = async () => {
       careerPosts: [],
       careerApplications: [],
       employees: [],
-      users: []
+      users: [],
+      homeMedia: {}
     };
     const missingFields = Object.keys(defaultData)
       .filter((field) => existingData[field] === undefined);
@@ -409,6 +411,22 @@ const allowedMediaExtensions = {
   photos: new Set([".jpg", ".jpeg", ".png", ".webp"]),
   videos: new Set([".mp4", ".webm", ".mov"])
 };
+const homeMediaSlotTypes = {
+  heroBackground: "image",
+  ecosystemRealEstate: "image",
+  ecosystemFuelEnergy: "image",
+  ecosystemFarmland: "image",
+  ecosystemCommercial: "image",
+  ecosystemFutureVentures: "image",
+  ecosystemPreviewVideo: "video",
+  storyVideo: "video",
+  pressEconomicTimes: "image",
+  pressMoneycontrol: "image",
+  pressLiveMint: "image",
+  pressBusinessToday: "image",
+  pressEntrepreneur: "image"
+};
+const isHomeMediaSlot = (slot) => Object.prototype.hasOwnProperty.call(homeMediaSlotTypes, slot);
 
 const upload = multer({
   storage: multer.diskStorage({
@@ -526,6 +544,72 @@ const parseProjectUpload = (req, res, next) => {
   });
 };
 
+const parseHomeMediaUpload = (req, res, next) => {
+  if (!isHomeMediaSlot(req.params.slot)) {
+    return res.status(404).json({ message: "Homepage media slot not found." });
+  }
+  const expectedType = homeMediaSlotTypes[req.params.slot];
+
+  upload.fields([
+    { name: "photos", maxCount: 1 },
+    { name: "videos", maxCount: 1 }
+  ])(req, res, (error) => {
+    if (error) {
+      removeUploadedFiles(req.files);
+      const message = error.code === "LIMIT_FILE_SIZE"
+        ? error.field === "photos"
+          ? "Image size must be less than 5 MB."
+          : "Video size must be less than 50 MB."
+        : error.message || "Unable to upload homepage media.";
+      return res.status(400).json({ message });
+    }
+
+    const expectedField = expectedType === "image" ? "photos" : "videos";
+    const otherField = expectedType === "image" ? "videos" : "photos";
+    const expectedFiles = req.files?.[expectedField] || [];
+    const otherFiles = req.files?.[otherField] || [];
+    if (expectedFiles.length !== 1 || otherFiles.length > 0) {
+      removeUploadedFiles(req.files);
+      return res.status(400).json({ message: `Upload one ${expectedType} file for this homepage slot.` });
+    }
+
+    const file = expectedFiles[0];
+    const maxSize = expectedType === "image" ? maxImageSize : maxVideoSize;
+    const validMimeType = expectedType === "image"
+      ? file.mimetype.startsWith("image/")
+      : file.mimetype.startsWith("video/");
+    if (file.size > maxSize || !validMimeType) {
+      removeUploadedFiles(req.files);
+      return res.status(400).json({
+        message: expectedType === "image"
+          ? "Upload a JPG, PNG, or WEBP image under 5 MB."
+          : "Upload an MP4, WEBM, or MOV video under 50 MB."
+      });
+    }
+
+    req.homeMediaFile = file;
+    next();
+  });
+};
+
+const parseAdminProjectCoverUpload = (req, res, next) => {
+  upload.single("photos")(req, res, (error) => {
+    if (error) {
+      removeUploadedFiles(req.file ? { photos: [req.file] } : req.files);
+      const message = error.code === "LIMIT_FILE_SIZE"
+        ? "Image size must be less than 5 MB."
+        : error.message || "Unable to upload project cover image.";
+      return res.status(400).json({ message });
+    }
+
+    if (!req.file || req.file.size > maxImageSize || !req.file.mimetype.startsWith("image/")) {
+      removeUploadedFiles(req.file ? { photos: [req.file] } : {});
+      return res.status(400).json({ message: "Upload a JPG, PNG, or WEBP image under 5 MB." });
+    }
+    next();
+  });
+};
+
 app.get("/api/dashboard", async (req, res) => {
   try {
     const [data, holdings, earnings] = await Promise.all([
@@ -582,6 +666,59 @@ app.get("/api/projects", async (req, res) => {
   } catch (error) {
     console.error(error);
     res.status(500).json({ message: "Unable to load projects" });
+  }
+});
+
+app.get("/api/home-media", async (req, res) => {
+  try {
+    const data = await readDashboard();
+    return res.json({ homeMedia: data?.homeMedia || {} });
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({ message: "Unable to load homepage media." });
+  }
+});
+
+app.put("/api/admin/home-media/:slot", requireStaff("admin"), parseHomeMediaUpload, async (req, res) => {
+  try {
+    const file = req.homeMediaFile;
+    const saved = await Dashboard.findOneAndUpdate(
+      { _id: "primary" },
+      {
+        $set: {
+          [`homeMedia.${req.params.slot}`]: {
+            url: `/uploads/${file.filename}`,
+            originalName: file.originalname,
+            contentType: file.mimetype,
+            updatedAt: new Date().toISOString()
+          }
+        }
+      },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
+    return res.json({ homeMedia: cleanDashboard(saved)?.homeMedia || {} });
+  } catch (error) {
+    console.error(error);
+    removeUploadedFiles(req.files);
+    return res.status(500).json({ message: "Unable to update homepage media." });
+  }
+});
+
+app.delete("/api/admin/home-media/:slot", requireStaff("admin"), async (req, res) => {
+  if (!isHomeMediaSlot(req.params.slot)) {
+    return res.status(404).json({ message: "Homepage media slot not found." });
+  }
+
+  try {
+    const saved = await Dashboard.findOneAndUpdate(
+      { _id: "primary" },
+      { $unset: { [`homeMedia.${req.params.slot}`]: "" } },
+      { new: true }
+    );
+    return res.json({ homeMedia: cleanDashboard(saved)?.homeMedia || {} });
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({ message: "Unable to reset homepage media." });
   }
 });
 
@@ -1921,6 +2058,22 @@ app.post("/api/users", async (req, res) => {
   }
 });
 
+app.patch("/api/users/:id/basic-details-viewed", requireStaff("admin"), async (req, res) => {
+  try {
+    const data = await readDashboard();
+    const user = (data.users || []).find((item) => Number(item.id) === Number(req.params.id));
+    if (!user) return res.status(404).json({ message: "User not found" });
+    if ((user.approvalStatus || "Pending for Approval") === "Pending for Approval" && !user.basicDetailsViewedAt) {
+      user.basicDetailsViewedAt = new Date().toISOString();
+      await saveDashboard(data);
+    }
+    return res.json({ success: true, user });
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({ message: "Unable to mark user details as viewed" });
+  }
+});
+
 app.patch("/api/users/:id/status", requireStaff("admin", "manager"), async (req, res) => {
   const allowedStatuses = ["Pending for Approval", "Rejected", "Approved"];
   if (!allowedStatuses.includes(req.body.approvalStatus)) {
@@ -2095,6 +2248,41 @@ app.patch("/api/users/:id/kyc-status", requireStaff("admin", "manager"), async (
   } catch (error) {
     console.error(error);
     return res.status(500).json({ message: "Unable to update KYC status" });
+  }
+});
+
+app.patch("/api/admin/projects/:id/cover", requireStaff("admin"), parseAdminProjectCoverUpload, async (req, res) => {
+  try {
+    const data = await readDashboard();
+    const projectIndex = data.projects.findIndex((item) => Number(item.id) === Number(req.params.id));
+    if (projectIndex === -1) {
+      removeUploadedFiles({ photos: [req.file] });
+      return res.status(404).json({ message: "Project not found." });
+    }
+
+    const project = data.projects[projectIndex];
+    const existingPhotos = Array.isArray(project.photos) ? project.photos : [];
+    const updatedDashboard = await Dashboard.findOneAndUpdate(
+      { _id: "primary", "projects.id": Number(req.params.id) },
+      {
+        $set: {
+          "projects.$.photos": [`/uploads/${req.file.filename}`, ...existingPhotos.slice(1)]
+        }
+      },
+      { new: true }
+    );
+    if (!updatedDashboard) {
+      removeUploadedFiles({ photos: [req.file] });
+      return res.status(404).json({ message: "Project not found." });
+    }
+
+    const updatedProject = cleanDashboard(updatedDashboard).projects
+      .find((item) => Number(item.id) === Number(req.params.id));
+    return res.json({ project: updatedProject });
+  } catch (error) {
+    console.error(error);
+    removeUploadedFiles({ photos: [req.file] });
+    return res.status(500).json({ message: "Unable to update project cover image." });
   }
 });
 

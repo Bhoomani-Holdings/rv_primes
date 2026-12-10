@@ -893,6 +893,17 @@ section {
   justify-content: center;
 }
 
+.about-feature-video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: var(--navy);
+}
+
+.about-visual.has-video {
+  background: var(--navy);
+}
+
 .play-btn {
   width: 72px;
   height: 72px;

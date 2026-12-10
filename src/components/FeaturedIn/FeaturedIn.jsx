@@ -5,19 +5,27 @@ import moneycontrolImg from '../../assets/featured/moneycontrol.svg';
 import livemintImg from '../../assets/featured/livemint.svg';
 import businessTodayImg from '../../assets/featured/business-today.svg';
 import entrepreneurImg from '../../assets/featured/entrepreneur.svg';
+import { apiAssetUrl } from '../../config/api';
 
 const outlets = [
-  { name: 'Economic Times', image: economicTimesImg },
-  { name: 'Moneycontrol', image: moneycontrolImg },
-  { name: 'LiveMint', image: livemintImg },
-  { name: 'Business Today', image: businessTodayImg },
-  { name: 'Entrepreneur', image: entrepreneurImg },
+  { name: 'Economic Times', image: economicTimesImg, mediaKey: 'pressEconomicTimes' },
+  { name: 'Moneycontrol', image: moneycontrolImg, mediaKey: 'pressMoneycontrol' },
+  { name: 'LiveMint', image: livemintImg, mediaKey: 'pressLiveMint' },
+  { name: 'Business Today', image: businessTodayImg, mediaKey: 'pressBusinessToday' },
+  { name: 'Entrepreneur', image: entrepreneurImg, mediaKey: 'pressEntrepreneur' },
 ];
 
-// The list is rendered twice so the scroll loops without a visible jump.
-const loop = [...outlets, ...outlets];
+export default function FeaturedIn({ homeMedia = {} }) {
+  const configuredOutlets = outlets.map((outlet) => {
+    const configuredImage = homeMedia[outlet.mediaKey]?.url || homeMedia[outlet.mediaKey];
+    return {
+      ...outlet,
+      image: configuredImage ? apiAssetUrl(configuredImage) : outlet.image,
+    };
+  });
+  // Duplicate the list so the logo marquee loops without a visible jump.
+  const loop = [...configuredOutlets, ...configuredOutlets];
 
-export default function FeaturedIn() {
   return (
     <div className="featured-in" role="region" aria-label="As featured in">
       <div className="featured-in-label">As Featured In</div>

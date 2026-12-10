@@ -96,8 +96,29 @@
 }
 
 .staff-notifications__error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   margin: 0;
   color: #b42318;
+}
+
+.staff-notifications__error button {
+  flex: 0 0 auto;
+  padding: 6px 10px;
+  border: 1px solid #e6aaa6;
+  border-radius: 6px;
+  background: #fff;
+  color: #b42318;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+}
+
+.staff-notifications__error button:disabled {
+  cursor: wait;
+  opacity: 0.65;
 }
 
 @media (max-width: 600px) {

@@ -10,7 +10,11 @@ const request = async (path, accessToken, options = {}) => {
     }
   });
   const result = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(result.message || "Unable to load notifications.");
+  if (!response.ok) {
+    const error = new Error(result.message || `Unable to load notifications (HTTP ${response.status}).`);
+    error.status = response.status;
+    throw error;
+  }
   return result;
 };
 

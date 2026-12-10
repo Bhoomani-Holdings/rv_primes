@@ -303,6 +303,11 @@ function AppRoutes() {
         />
 
         <Route
+          path="home-configurations"
+          element={<AdminDashboard initialPage="Home Configurations" />}
+        />
+
+        <Route
           path="support"
           element={<AdminDashboard initialPage="Support" />}
         />
