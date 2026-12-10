@@ -9,7 +9,14 @@ const formatDate = (value) => {
     : "";
 };
 
-export default function StaffNotifications({ notifications = [], unreadCount = 0, error = "", onMarkAllRead }) {
+export default function StaffNotifications({
+  notifications = [],
+  unreadCount = 0,
+  error = "",
+  loading = false,
+  onRetry,
+  onMarkAllRead
+}) {
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState("");
   const markAllRead = async () => {
@@ -29,7 +36,15 @@ export default function StaffNotifications({ notifications = [], unreadCount = 0
       <header className="staff-notifications__header">
         <div>
           <h1>Notifications</h1>
-          <p>{unreadCount ? `${unreadCount} unread` : "You’re all caught up"}</p>
+          <p>
+            {loading
+              ? "Loading notifications..."
+              : error
+                ? "Notification status unavailable"
+                : unreadCount
+                  ? `${unreadCount} unread`
+                  : "You’re all caught up"}
+          </p>
         </div>
         {unreadCount > 0 && (
           <button type="button" onClick={markAllRead} disabled={busy}>
@@ -37,9 +52,20 @@ export default function StaffNotifications({ notifications = [], unreadCount = 0
           </button>
         )}
       </header>
-      {error && <p className="staff-notifications__error" role="alert">{error}</p>}
+      {error && (
+        <div className="staff-notifications__error" role="alert">
+          <span>{error}</span>
+          {onRetry && (
+            <button type="button" onClick={onRetry} disabled={loading}>
+              {loading ? "Retrying..." : "Retry"}
+            </button>
+          )}
+        </div>
+      )}
       {actionError && <p className="staff-notifications__error" role="alert">{actionError}</p>}
-      {notifications.length === 0 ? (
+      {loading && notifications.length === 0 ? (
+        <div className="staff-notifications__empty" role="status">Loading notifications...</div>
+      ) : error && notifications.length === 0 ? null : notifications.length === 0 ? (
         <div className="staff-notifications__empty">No notifications yet.</div>
       ) : (
         <div className="staff-notifications__list">

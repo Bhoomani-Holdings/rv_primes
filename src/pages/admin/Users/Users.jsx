@@ -91,9 +91,12 @@ export default function Users({ basePath = ROUTES.ADMIN_USERS } = {}) {
                     key={user.id}
                     className="user-table-row"
                     tabIndex={0}
-                    onDoubleClick={() => openUserDetails(user.id)}
+                    onClick={() => openUserDetails(user.id)}
                     onKeyDown={(event) => {
-                      if (event.key === "Enter") openUserDetails(user.id);
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        openUserDetails(user.id);
+                      }
                     }}
                   >
                     <td>{user.investorId || "-"}</td>

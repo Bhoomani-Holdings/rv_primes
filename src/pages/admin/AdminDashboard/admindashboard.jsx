@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Navigate, useNavigate, useParams } from "react-router-dom";
 import { getDashboardData } from "../../../services/dashboardService";
+import { getUsers } from "../../../services/userService";
 import { endStaffSession, getStaffSession } from "../../../services/staffSupportService";
 
 import { ROUTES } from "../../../routes/routesPath";
@@ -24,6 +25,7 @@ import CareersPage from "../Careers/Careers";
 import CareerApplicantsPage from "../Careers/CareerApplicants";
 import AdminSettingsPage from "../Settings/AdminSettings";
 import AdminConfigurationsPage from "../Configurations/AdminConfigurations";
+import AdminHomeConfigurationsPage from "../HomeConfigurations/AdminHomeConfigurations";
 import InvestorSupportRequests from "../Support/InvestorSupportRequests";
 import StaffNotifications from "../../../components/StaffNotifications/StaffNotifications";
 import useStaffNotifications from "../../../hooks/useStaffNotifications";
@@ -47,11 +49,12 @@ function AdminDashboard({ initialPage = "Dashboard" }) {
   const [adminAuthStatus, setAdminAuthStatus] = useState(() => isAuthenticatedAdmin ? "checking" : "unauthenticated");
   const isProjectEditor = initialPage === "Add Project" || initialPage === "Edit Project";
   const isKycInvestorDetails = initialPage === "KYC Investor Details";
-  const skipDashboardLoad = isProjectEditor || isKycInvestorDetails || initialPage === "Career Applicants" || initialPage === "Add Employee" || initialPage === "Employee Details" || initialPage === "Support" || initialPage === "Notifications" || initialPage === "Configurations";
+  const skipDashboardLoad = isProjectEditor || isKycInvestorDetails || initialPage === "Career Applicants" || initialPage === "Add Employee" || initialPage === "Employee Details" || initialPage === "Support" || initialPage === "Notifications" || initialPage === "Configurations" || initialPage === "Home Configurations";
   const [dashboard, setDashboard] = useState(null);
   const [loading, setLoading] = useState(!skipDashboardLoad);
   const [error, setError] = useState("");
   const [activePage, setActivePage] = useState(initialPage);
+  const [pendingUserCount, setPendingUserCount] = useState(0);
 
   useEffect(() => {
     setActivePage(initialPage);
@@ -80,6 +83,32 @@ function AdminDashboard({ initialPage = "Dashboard" }) {
       });
     return () => { active = false; };
   }, [adminSession, isAuthenticatedAdmin]);
+
+  useEffect(() => {
+    if (adminAuthStatus !== "authenticated") return undefined;
+    let active = true;
+    const refreshPendingUsers = async () => {
+      try {
+        const users = await getUsers();
+        if (!active) return;
+        const count = users.filter((user) =>
+          (user.approvalStatus || "Pending for Approval") === "Pending for Approval" &&
+          !user.basicDetailsViewedAt
+        ).length;
+        setPendingUserCount(count);
+      } catch (countError) {
+        console.error("Unable to refresh pending user count:", countError);
+      }
+    };
+    refreshPendingUsers();
+    const interval = window.setInterval(refreshPendingUsers, 15000);
+    window.addEventListener("pending-user-count-updated", refreshPendingUsers);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+      window.removeEventListener("pending-user-count-updated", refreshPendingUsers);
+    };
+  }, [adminAuthStatus]);
 
   useEffect(() => {
     if (adminAuthStatus !== "authenticated") return undefined;
@@ -153,10 +182,11 @@ function AdminDashboard({ initialPage = "Dashboard" }) {
 
       <Sidebar
         notificationCount={staffNotifications.unreadCount}
+        pendingUserCount={pendingUserCount}
         activePage={activePage === "User Details" ? "Users" : activePage === "KYC Investor Details" ? "KYC Approvals" : activePage === "Add Employee" || activePage === "Employee Details" ? "Employees" : activePage}
         onLogout={handleLogout}
         onNavigate={(page) => {
-          if (["Dashboard", "Projects", "Units", "Pricing Management", "Users", "Employees", "Careers", "KYC Approvals", "Settings", "Configurations", "Support", "Notifications"].includes(page)) {
+          if (["Dashboard", "Projects", "Units", "Pricing Management", "Users", "Employees", "Careers", "KYC Approvals", "Settings", "Configurations", "Home Configurations", "Support", "Notifications"].includes(page)) {
             setActivePage(page);
             if (page === "Dashboard") navigate(ROUTES.ADMIN_DASHBOARD);
             if (page === "Projects") navigate(ROUTES.ADMIN_PROJECTS);
@@ -166,6 +196,7 @@ function AdminDashboard({ initialPage = "Dashboard" }) {
             if (page === "KYC Approvals") navigate(ROUTES.ADMIN_KYC_APPROVALS);
             if (page === "Settings") navigate(ROUTES.ADMIN_SETTINGS);
             if (page === "Configurations") navigate(ROUTES.ADMIN_CONFIGURATIONS);
+            if (page === "Home Configurations") navigate(ROUTES.ADMIN_HOME_CONFIGURATIONS);
             if (page === "Support") navigate(ROUTES.ADMIN_SUPPORT);
             if (page === "Notifications") navigate(ROUTES.ADMIN_NOTIFICATIONS);
           }
@@ -202,10 +233,16 @@ function AdminDashboard({ initialPage = "Dashboard" }) {
           <AdminSettingsPage />
         ) : activePage === "Configurations" ? (
           <AdminConfigurationsPage accessToken={adminSession.accessToken} />
+        ) : activePage === "Home Configurations" ? (
+          <AdminHomeConfigurationsPage accessToken={adminSession.accessToken} />
         ) : activePage === "Support" ? (
           <InvestorSupportRequests staffRole="admin" />
         ) : activePage === "Notifications" ? (
-          <StaffNotifications {...staffNotifications} onMarkAllRead={staffNotifications.markAllRead} />
+          <StaffNotifications
+            {...staffNotifications}
+            onRetry={staffNotifications.retry}
+            onMarkAllRead={staffNotifications.markAllRead}
+          />
         ) : activePage === "Projects" ? (
           <ProjectsPage
             mode="list"

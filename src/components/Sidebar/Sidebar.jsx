@@ -1,4 +1,5 @@
 import { FiBell, FiMessageCircle, FiX } from "react-icons/fi";
+import bhoomaniLogo from "../../assets/bhoomani-logo.png";
 import "./Sidebar.css";
 
 const adminItems = [
@@ -8,6 +9,7 @@ const adminItems = [
   { name: "Careers", icon: "▤" }, { name: "KYC Approvals", icon: "✓" },
   { name: "Transactions", icon: "◇" }, { name: "Reports", icon: "▥" },
   { name: "Settings", icon: "⚙" }, { name: "Configurations", icon: "⌘" },
+  { name: "Home Configurations", icon: "▧" },
   { name: "Support", icon: <FiMessageCircle aria-hidden="true" /> },
   { name: "Notifications", icon: "♧", notification: 3 }
 ];
@@ -20,7 +22,8 @@ function Sidebar({
   brand = "Bhoomani Holdings",
   isMobileOpen = false,
   onClose,
-  notificationCount
+  notificationCount,
+  pendingUserCount = 0
 }) {
   return (
     <>
@@ -38,7 +41,7 @@ function Sidebar({
         aria-label="Primary navigation"
       >
         <div className="logo">
-          <img className="logo-image" src="/Bhoomani%20Holdings%20LOGO.png" alt="" />
+          <img className="logo-image" src={bhoomaniLogo} alt="" />
           <span className="logo-text">{brand}</span>
           {onClose && (
             <button
@@ -55,7 +58,9 @@ function Sidebar({
           {menuItems.map((item) => {
             const count = item.name === "Notifications" && notificationCount != null
               ? notificationCount
-              : item.notification;
+              : item.name === "Users"
+                ? pendingUserCount
+                : item.notification;
             return (
               <button key={item.name} type="button" className={`menu-item ${activePage === item.name ? "active" : ""}`} onClick={() => onNavigate(item.name)}>
                 <span className="menu-icon">

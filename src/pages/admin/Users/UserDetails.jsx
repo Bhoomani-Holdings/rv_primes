@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ROUTES } from "../../../routes/routesPath";
-import { getUsers, updateUserApprovalStatus } from "../../../services/userService";
+import { getUsers, markUserBasicDetailsViewed, updateUserApprovalStatus } from "../../../services/userService";
 import "./userDetails.css";
 
 const showValue = (value) => value || "Not provided";
@@ -69,6 +69,10 @@ export default function UserDetails({ userId, basePath = ROUTES.ADMIN_USERS } = 
 
   useEffect(() => {
     let cancelled = false;
+    // Opening the detail page acknowledges this newly submitted application.
+    markUserBasicDetailsViewed(userId).catch((viewError) => {
+      console.error("Unable to mark investor application as viewed:", viewError);
+    });
 
     getUsers()
       .then((users) => {

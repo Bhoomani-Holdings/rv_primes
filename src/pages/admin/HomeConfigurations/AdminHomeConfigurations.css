@@ -1,0 +1,239 @@
+.admin-home-configurations {
+  display: grid;
+  gap: 24px;
+  padding: 28px;
+  color: #172033;
+}
+
+.home-configurations-heading,
+.home-configurations-section-heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.home-configurations-heading h1 {
+  margin: 0;
+  font-size: 28px;
+}
+
+.home-configurations-heading p,
+.home-configurations-section-heading p {
+  margin: 6px 0 0;
+  color: #667085;
+}
+
+.home-configurations-eyebrow {
+  color: #9a7a28 !important;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.home-configurations-preview {
+  overflow: hidden;
+  border: 1px solid #e4e7ec;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.home-configurations-section-heading {
+  padding: 18px 20px;
+}
+
+.home-configurations-section-heading h2 {
+  margin: 0;
+  font-size: 19px;
+}
+
+.home-configurations-section-heading button,
+.home-media-actions button {
+  min-height: 38px;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 7px;
+  background: #172b4d;
+  color: #fff;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.home-configurations-section-heading button:hover,
+.home-media-actions button:hover:not(:disabled) {
+  background: #27426c;
+}
+
+.home-configurations-preview iframe {
+  display: block;
+  width: 100%;
+  height: 680px;
+  border: 0;
+  border-top: 1px solid #e4e7ec;
+  background: #f9f5ee;
+}
+
+.home-media-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(245px, 1fr));
+  gap: 16px;
+}
+
+.home-media-card {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid #e4e7ec;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.home-media-card-heading {
+  display: flex;
+  min-height: 40px;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.home-media-card-heading h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.home-media-type {
+  flex: 0 0 auto;
+  padding: 3px 7px;
+  border-radius: 12px;
+  background: #eef2f6;
+  color: #475467;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.home-media-type-video {
+  background: #fff3d6;
+  color: #8b6210;
+}
+
+.home-media-preview {
+  display: flex;
+  height: 150px;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 7px;
+  background: #f2f4f7;
+  color: #667085;
+  text-align: center;
+}
+
+.home-media-preview img,
+.home-media-preview video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.home-media-preview p {
+  margin: 12px;
+  font-size: 13px;
+}
+
+.home-media-status,
+.home-media-filename {
+  overflow: hidden;
+  margin: 0;
+  color: #667085;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.home-media-file-label {
+  position: relative;
+  display: flex;
+  min-height: 38px;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: 8px 12px;
+  border: 1px solid #d0d5dd;
+  border-radius: 7px;
+  color: #344054;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.home-media-file-label input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0;
+}
+
+.home-media-file-label:focus-within {
+  outline: 2px solid #9a7a28;
+  outline-offset: 2px;
+}
+
+.home-media-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: auto;
+}
+
+.home-media-actions button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.home-media-actions .home-media-reset {
+  border: 1px solid #d0d5dd;
+  background: #fff;
+  color: #344054;
+}
+
+.home-media-actions .home-media-reset:hover:not(:disabled) {
+  background: #f2f4f7;
+}
+
+.home-media-error,
+.home-configurations-message.error {
+  margin: 0;
+  color: #b42318;
+  font-size: 13px;
+}
+
+.home-configurations-message {
+  margin: 0;
+  padding: 16px 20px;
+  color: #667085;
+}
+
+.project-covers-heading {
+  margin-top: 8px;
+  padding: 0;
+}
+
+@media (max-width: 700px) {
+  .admin-home-configurations {
+    gap: 18px;
+    padding: 18px 12px;
+  }
+
+  .home-configurations-heading,
+  .home-configurations-section-heading {
+    align-items: flex-start;
+  }
+
+  .home-configurations-preview iframe {
+    height: 460px;
+  }
+}

@@ -3,12 +3,14 @@ import { getStaffNotifications, markStaffNotificationsRead } from "../services/s
 
 export default function useStaffNotifications(session) {
   const accessToken = session?.accessToken;
-  const [data, setData] = useState({ unreadCount: 0, notifications: [] });
+  const [data, setData] = useState(null);
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
 
   const refresh = useCallback(async () => {
     if (!accessToken) {
-      setData({ unreadCount: 0, notifications: [] });
+      setError("Your staff session is unavailable. Sign in again.");
+      setLoading(false);
       return;
     }
     try {
@@ -20,14 +22,22 @@ export default function useStaffNotifications(session) {
       setError("");
     } catch (loadError) {
       setError(loadError.message || "Unable to load notifications.");
+    } finally {
+      setLoading(false);
     }
   }, [accessToken]);
 
+  const retry = useCallback(() => {
+    setLoading(true);
+    return refresh();
+  }, [refresh]);
+
   useEffect(() => {
-    refresh();
+    const initialRefresh = window.setTimeout(refresh, 0);
     const interval = window.setInterval(refresh, 20000);
     window.addEventListener("staff-notifications-updated", refresh);
     return () => {
+      window.clearTimeout(initialRefresh);
       window.clearInterval(interval);
       window.removeEventListener("staff-notifications-updated", refresh);
     };
@@ -40,5 +50,12 @@ export default function useStaffNotifications(session) {
     window.dispatchEvent(new Event("staff-notifications-updated"));
   };
 
-  return { ...data, error, refresh, markAllRead };
+  return {
+    ...(data || { unreadCount: 0, notifications: [] }),
+    error,
+    loading,
+    refresh,
+    retry,
+    markAllRead
+  };
 }
