@@ -43,7 +43,8 @@ export default function RoleProfile({
   summaryDetails = [],
   sections,
   picture,
-  onSave
+  onSave,
+  extra
 }) {
   const hasEditableFields = sections.some((section) => section.fields.some((field) => field.editable));
   const [values, setValues] = useState(() => Object.fromEntries(
@@ -94,6 +95,7 @@ export default function RoleProfile({
         </dl>
       </aside>
 
+      <div className="role-profile__main">
       <form className="role-profile__form" onSubmit={handleSubmit}>
         {sections.map((section) => (
           <section className="role-profile__section" key={section.title}>
@@ -132,6 +134,8 @@ export default function RoleProfile({
           </div>
         )}
       </form>
+      {extra}
+      </div>
     </section>
   );
 }

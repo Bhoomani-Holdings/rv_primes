@@ -31,6 +31,7 @@ const emptyForm = {
 };
 
 export default function Employees({ mode = "list", basePath = ROUTES.ADMIN_EMPLOYEES, employeeId, readOnly = false }) {
+  const [selectedId, setSelectedId] = useState(null);
   const navigate = useNavigate();
   const [employees, setEmployees] = useState([]);
   const [form, setForm] = useState(emptyForm);
@@ -434,7 +435,7 @@ export default function Employees({ mode = "list", basePath = ROUTES.ADMIN_EMPLO
                   <tr><td className="employees-empty" colSpan={12}>No employees have been added yet.</td></tr>
                 ) : employees.map((employee) => (
                   <tr key={employee.id} className={readOnly ? undefined : "employee-details-row"} title={readOnly ? undefined : "Double-click to view employee details"} onDoubleClick={readOnly ? undefined : () => navigate(`${basePath}/${employee.id}`)}>
-                    <td>EMP{String(employee.id).padStart(4, "0")}</td>
+                    <td className="employees-id"><span className={`id-chip${selectedId === employee.id ? " is-selected" : ""}`} onClick={() => setSelectedId(employee.id)}>EMP{String(employee.id).padStart(4, "0")}</span></td>
                     <td><div className="employee-table-picture">{employee.profilePicture ? <img src={apiAssetUrl(employee.profilePicture)} alt="" /> : <span aria-hidden="true">{employee.firstName?.[0] || employee.fullName?.[0] || "?"}</span>}</div></td>
                     <td><strong>{employee.firstName || employee.fullName?.trim().split(/\s+/)[0]}</strong></td>
                     <td>{employee.lastName || employee.fullName?.trim().split(/\s+/).slice(1).join(" ")}</td>

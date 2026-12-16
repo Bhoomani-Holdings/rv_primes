@@ -103,12 +103,15 @@ const getAddressAutoComplete = (name) => ({
   pincode: "postal-code"
 }[name] || "off");
 
-export default function BasicInfo() {
+export default function BasicInfo({ staffMode = false, onCancel, onCustomerCreated } = {}) {
   const navigate = useNavigate();
   const formContainerRef = useRef(null);
   const dispatch = useDispatch();
-  const savedBasicInfo = useSelector((state) => state.registration.basicInfo || {});
-  const savedAddressInfo = useSelector((state) => state.registration.addressInfo || {});
+  const registrationBasicInfo = useSelector((state) => state.registration.basicInfo || {});
+  const registrationAddressInfo = useSelector((state) => state.registration.addressInfo || {});
+  // Staff-assisted onboarding always starts from an empty form.
+  const savedBasicInfo = staffMode ? {} : registrationBasicInfo;
+  const savedAddressInfo = staffMode ? {} : registrationAddressInfo;
   const savedCountryCode = countryCodes.find((code) =>
     savedBasicInfo.mobileNumber?.startsWith(`+${code}`)
   ) || "91";
@@ -121,8 +124,8 @@ export default function BasicInfo() {
   const countries = useCountries();
 
   useEffect(() => {
-    window.scrollTo({ top: 0, left: 0, behavior: "auto" });
-  }, []);
+    if (!staffMode) window.scrollTo({ top: 0, left: 0, behavior: "auto" });
+  }, [staffMode]);
 
   const [formData, setFormData] = useState(() => basicInfoConfig.map((field) => ({
     ...field,
@@ -222,7 +225,7 @@ export default function BasicInfo() {
     return () => window.clearTimeout(redirectTimer);
   }, [showSuccessPopup, navigate]);
 
-  const handlePrev = () => navigate(ROUTES.HOME);
+  const handlePrev = () => (staffMode ? onCancel?.() : navigate(ROUTES.HOME));
   const handleBasicChange = (event) => validateField(event, formData, setFormData);
   const handleDateOfBirthChange = (event) => {
     const { value } = event.target;
@@ -300,7 +303,11 @@ export default function BasicInfo() {
     setSaving(true);
     setSubmitError("");
     try {
-      await createUser(basicInfo, addressInfo, credentials);
+      const createdUser = await createUser(basicInfo, addressInfo, credentials);
+      if (staffMode) {
+        onCustomerCreated?.(createdUser);
+        return;
+      }
       dispatch(resetRegistration());
       setFormData((current) => current.map((field) => ({ ...field, value: "", error: "" })));
       setAddressData((current) => current.map((field) => ({ ...field, value: "", error: "" })));
@@ -323,8 +330,17 @@ export default function BasicInfo() {
 
   return (
     <div ref={formContainerRef} className={styles.basicContainer}>
-      <h2 className={styles.basicTitle}>Registration Form</h2>
-      <p className={styles.basicSubtitle}>Please fill in the details below</p>
+      {!staffMode && (
+        <div className={styles.topBar}>
+          <button type="button" className={styles.existingUsersBtn} onClick={() => navigate(ROUTES.LOGIN)}>
+            Existing Users
+          </button>
+        </div>
+      )}
+      <h2 className={styles.basicTitle}>{staffMode ? "Customer Basic Details" : "Registration Form"}</h2>
+      <p className={styles.basicSubtitle}>
+        {staffMode ? "Fill in the customer’s details. KYC comes next." : "Please fill in the details below"}
+      </p>
 
       <div className={styles.basicSection}>
         <div className={styles.sectionHeader}>Basic Details</div>
@@ -442,9 +458,9 @@ export default function BasicInfo() {
       </div>
 
       <div className={styles.buttonContainer}>
-        <button className={styles.prevBtn} type="button" onClick={handlePrev}>Previous</button>
+        <button className={styles.prevBtn} type="button" onClick={handlePrev}>{staffMode ? "Cancel" : "Previous"}</button>
         <button className={styles.nextBtn} type="button" onClick={handleSave} disabled={saving || saved}>
-          {saving ? "Submitting..." : saved ? "Submitted" : "Submit"}
+          {saving ? "Submitting..." : saved ? "Submitted" : staffMode ? "Save & continue to KYC" : "Submit"}
         </button>
       </div>
       {submitError && <p role="alert">{submitError}</p>}

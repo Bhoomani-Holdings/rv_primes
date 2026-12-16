@@ -1,4 +1,5 @@
 import RoleProfile from "../../components/RoleProfile/RoleProfile";
+import BankAccounts from "../../components/BankAccounts/BankAccounts";
 
 const readInvestorSession = () => {
   try {
@@ -51,6 +52,7 @@ export default function InvestorProfile() {
           { label: "Member since", value: investor.createdAt ? new Date(investor.createdAt).toLocaleDateString() : "—" },
         ]}
         sections={sections}
+        extra={<BankAccounts />}
       />
     </main>
   );

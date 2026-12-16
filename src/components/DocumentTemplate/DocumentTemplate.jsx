@@ -4,6 +4,7 @@ import { SALE_DEED_FILE, saleDeed as d } from "./saleDeedContent";
 import { buildDeedValues, escapeXml } from "./saleDeedFields";
 import DocxPreview from "./DocxPreview";
 import { getUsers } from "../../services/userService";
+import { apiAssetUrl } from "../../config/api";
 import "./DocumentTemplate.css";
 
 // Splits text on **bold** markers and {{merge_fields}} and returns React nodes.
@@ -54,7 +55,7 @@ function DocTable({ head, rows, total, render }) {
   );
 }
 
-function DocumentTemplate({ project = {}, investor: fixedInvestor = null, title = "Document Template", fileName = "Sale_Deed", defaultOpen = true, showPreview = true, showInvestor = true, livePreview = false, autoFill = true }) {
+function DocumentTemplate({ project = {}, investor: fixedInvestor = null, title = "Document Template", fileName = "Sale_Deed", defaultOpen = true, showPreview = true, showInvestor = true, livePreview = false, autoFill = true, selectedDocument = null, holding = null, documentUrl = "", documentName = "", readOnly = false, onDocumentChange = () => {}, onDeleteDocument = () => {} }) {
   const investorMode = Boolean(fixedInvestor);
   const pickInvestor = showInvestor && !investorMode;
   const [open, setOpen] = useState(defaultOpen);
@@ -74,8 +75,23 @@ function DocumentTemplate({ project = {}, investor: fixedInvestor = null, title 
   }, [pickInvestor]);
 
   const investor = investorMode ? fixedInvestor : (investors.find((user) => String(user.id) === investorId) || null);
-  const values = useMemo(() => (autoFill ? buildDeedValues({ project, investor }) : {}), [autoFill, project, investor]);
+  const values = useMemo(() => (autoFill ? buildDeedValues({ project, investor, holding }) : {}), [autoFill, project, investor, holding]);
   const r = (text) => renderText(text, showFields, values);
+
+  // Document uploaded by admin for this project (investor view). DOCX is filled live; PDF is shown as uploaded.
+  const uploadedUrl = documentUrl ? apiAssetUrl(documentUrl) : "";
+  const uploadedKind = /\.docx$/i.test(documentName || documentUrl) ? "docx" : /\.pdf$/i.test(documentName || documentUrl) ? "pdf" : uploadedUrl ? "doc" : "";
+  const templateUrl = uploadedKind === "docx" ? uploadedUrl : SALE_DEED_FILE;
+  const filledValues = [
+    ["Name", values.vendee_name], ["Address", values.vendee_address], ["Mobile", values.vendee_mobile],
+    ["Email", values.vendee_email], ["PAN", values.vendee_id_or_pan],
+    ["Aadhaar (last 4)", values.vendee_aadhaar_last4 && `XXXX XXXX ${values.vendee_aadhaar_last4}`]
+  ].filter(([, v]) => v);
+  const paymentValues = holding ? [
+    ["Project", holding.projectName], ["Type", holding.mode],
+    ["Units", holding.units], ["Amount paid", values.sale_consideration_numeric && `Rs. ${values.sale_consideration_numeric}/-`],
+    ["Payment ref.", holding.paymentReference], ["Date", values.payment_tranche_1_date]
+  ].filter(([, v]) => v) : [];
 
   const totalFields = new Set(JSON.stringify(d).match(/\{\{[a-z0-9_]+\}\}/g)).size;
   const filledFields = Object.keys(values).filter((key) => JSON.stringify(d).includes(`{{${key}}}`)).length;
@@ -84,7 +100,7 @@ function DocumentTemplate({ project = {}, investor: fixedInvestor = null, title 
   const downloadFilled = async () => {
     setDownloading(true);
     try {
-      const zip = await JSZip.loadAsync(await (await fetch(SALE_DEED_FILE)).arrayBuffer());
+      const zip = await JSZip.loadAsync(await (await fetch(templateUrl)).arrayBuffer());
       const parts = Object.keys(zip.files).filter((name) => /^word\/[^/]+\.xml$/.test(name));
       await Promise.all(parts.map(async (name) => {
         const xml = await zip.file(name).async("string");
@@ -114,8 +130,8 @@ function DocumentTemplate({ project = {}, investor: fixedInvestor = null, title 
         <div className="doc-file">
           <span className="doc-file-icon" aria-hidden="true">DOCX</span>
           <div>
-            <strong>Sale Deed — Bhoomani Holdings</strong>
-            <small>Merge-field template · {d.clauses.length} clauses · {filledFields}/{totalFields} fields filled</small>
+            <strong>{readOnly ? (documentName || title) : "Sale Deed — Bhoomani Holdings"}</strong>
+            <small>{readOnly && uploadedKind ? "Project document · your details filled in" : `Merge-field template · ${d.clauses.length} clauses · ${filledFields}/${totalFields} fields filled`}</small>
           </div>
         </div>
         <div className="doc-actions">
@@ -125,7 +141,12 @@ function DocumentTemplate({ project = {}, investor: fixedInvestor = null, title 
               Highlight fields
             </label>
           )}
-          <button type="button" className="doc-btn" onClick={downloadFilled} disabled={downloading}>{downloading ? "Preparing..." : "Download .docx"}</button>
+          {(!readOnly || uploadedKind === "docx" || !uploadedKind) && (
+            <button type="button" className="doc-btn" onClick={downloadFilled} disabled={downloading}>{downloading ? "Preparing..." : "Download .docx"}</button>
+          )}
+          {readOnly && uploadedKind && uploadedKind !== "docx" && (
+            <a className="doc-btn" href={uploadedUrl} target="_blank" rel="noreferrer" download>Download original</a>
+          )}
           {showPreview && (
             <button type="button" className="doc-btn" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
               {open ? "Hide" : "Show"}
@@ -133,6 +154,15 @@ function DocumentTemplate({ project = {}, investor: fixedInvestor = null, title 
           )}
         </div>
       </div>
+
+      {!readOnly && <div className="doc-upload-actions">
+        <label className="doc-btn doc-upload-button">
+          Upload Document
+          <input type="file" accept=".pdf,.doc,.docx" onChange={(event) => onDocumentChange(event.target.files?.[0] || null)} />
+        </label>
+        <button type="button" className="doc-btn" onClick={onDeleteDocument} disabled={!selectedDocument && !project.projectDocument}>Delete Document</button>
+        <small>{selectedDocument?.name || project.projectDocumentName || "No document uploaded"}</small>
+      </div>}
 
       {pickInvestor && (
         <label className="doc-investor">
@@ -149,13 +179,38 @@ function DocumentTemplate({ project = {}, investor: fixedInvestor = null, title 
         </label>
       )}
 
-      {showPreview && open && livePreview && (
+      {readOnly && showPreview && open && (
+        <div className="doc-viewer">
+          <div className="doc-viewer-main">
+            {uploadedKind === "docx" && (
+              <div className="doc-scroll" tabIndex={0} aria-label="Document preview"><DocxPreview url={uploadedUrl} r={r} /></div>
+            )}
+            {uploadedKind === "pdf" && (
+              <iframe className="doc-pdf-frame" title={documentName || "Document"} src={uploadedUrl} />
+            )}
+            {uploadedKind === "doc" && (
+              <p className="doc-note">This file type ({documentName}) cannot be previewed in the browser. Use “Download original”; your details are shown on the right.</p>
+            )}
+          </div>
+          <aside className="doc-viewer-side" aria-label="Investor details filled in the document">
+            <h4>Investor details</h4>
+            <dl>{filledValues.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+            {paymentValues.length > 0 && (<>
+              <h4>Payment details</h4>
+              <dl>{paymentValues.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+            </>)}
+            {uploadedKind !== "docx" && <p className="doc-note">These details are filled in the document wherever it carries merge fields (DOCX). PDF files are shown exactly as uploaded.</p>}
+          </aside>
+        </div>
+      )}
+
+      {!readOnly && showPreview && open && livePreview && (
         <div className="doc-scroll" tabIndex={0} aria-label="Document preview">
           <DocxPreview url={SALE_DEED_FILE} r={r} />
         </div>
       )}
 
-      {showPreview && open && !livePreview && (
+      {!readOnly && showPreview && open && !livePreview && (
         <div className="doc-scroll" tabIndex={0} aria-label="Sale deed template preview">
           <article className="doc-paper">
             <p className="doc-running-head">{r(d.header)}</p>

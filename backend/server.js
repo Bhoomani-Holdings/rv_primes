@@ -11,7 +11,7 @@ const app = express();
 
 const PORT = Number(process.env.PORT) || 5000;
 const MONGODB_URI = process.env.MONGODB_URI || "mongodb://127.0.0.1:27017/rvprimes";
-const allowedOrigins = String(process.env.CORS_ORIGINS || "http://localhost:5173")
+const allowedOrigins = String(process.env.CORS_ORIGINS || "http://localhost:5174")
   .split(",")
   .map((origin) => origin.trim().replace(/\/+$/, ""))
   .filter(Boolean);
@@ -1891,6 +1891,7 @@ app.get("/api/investor/documents", requireInvestor, async (req, res) => {
         .lean()
     ]);
 
+    // Investor details used to fill the document. Only the LAST 4 Aadhaar digits ever leave the server.
     const user = req.investor.user || {};
     const kyc = user.kycDetails || {};
     const aadhaarDigits = String(kyc.aadhaarnumber || kyc.aadhaarNumber || "").replace(/\D/g, "");
@@ -1942,6 +1943,7 @@ app.get("/api/investor/documents", requireInvestor, async (req, res) => {
         purchasedAt: holding.purchasedAt,
         paymentReference: payment?.reference || "",
         project: project ? Object.fromEntries(projectFields.map((key) => [key, project[key]])) : null,
+        // the document is only available once the admin has uploaded it for this project
         documentUrl: project?.projectDocument || "",
         documentName: project?.projectDocumentName || ""
       };
@@ -2058,17 +2060,8 @@ app.get("/api/staff/support", requireStaff("admin", "manager", "employee"), asyn
 });
 
 const supportMessagePayload = (message, senderRole, senderName, files = []) => ({
-  id: crypto.randomUUID(),
-  message: String(message || "").trim(),
-  senderRole,
-  senderName,
-  createdAt: new Date(),
-  attachments: files.map((file) => ({
-    name: file.originalname,
-    url: `/uploads/${file.filename}`,
-    size: file.size,
-    mimeType: file.mimetype
-  }))
+  id: crypto.randomUUID(), message: String(message || "").trim(), senderRole, senderName,
+  createdAt: new Date(), attachments: files.map((file) => ({ name: file.originalname, url: `/uploads/${file.filename}`, size: file.size, mimeType: file.mimetype }))
 });
 
 app.post("/api/investor/support/:ticketId/messages", requireInvestor, supportAttachmentUpload.array("attachments", 3), async (req, res) => {
@@ -2082,10 +2075,7 @@ app.post("/api/investor/support/:ticketId/messages", requireInvestor, supportAtt
     if (ticket.status === "Resolved") ticket.status = "Open";
     await ticket.save();
     return res.status(201).json({ ticket });
-  } catch (error) {
-    console.error("Investor support reply failed:", error);
-    return res.status(500).json({ message: "Unable to send your message." });
-  }
+  } catch (error) { console.error("Investor support reply failed:", error); return res.status(500).json({ message: "Unable to send your message." }); }
 });
 
 app.post("/api/staff/support/:ticketId/messages", requireStaff("admin", "manager", "employee"), supportAttachmentUpload.array("attachments", 3), async (req, res) => {
@@ -2101,26 +2091,17 @@ app.post("/api/staff/support/:ticketId/messages", requireStaff("admin", "manager
     if (ticket.status === "Resolved") ticket.status = "In Progress";
     await ticket.save();
     return res.status(201).json({ ticket });
-  } catch (error) {
-    console.error("Staff support reply failed:", error);
-    return res.status(500).json({ message: "Unable to send your reply." });
-  }
+  } catch (error) { console.error("Staff support reply failed:", error); return res.status(500).json({ message: "Unable to send your reply." }); }
 });
 
 app.patch("/api/staff/support/:ticketId/status", requireStaff("admin", "manager", "employee"), async (req, res) => {
   const allowed = ["Open", "In Progress", "Resolved"];
   if (!allowed.includes(req.body?.status)) return res.status(400).json({ message: "Choose a valid support status." });
   try {
-    const ticket = await InvestorSupportTicket.findByIdAndUpdate(
-      req.params.ticketId,
-      { $set: { status: req.body.status } },
-      { new: true }
-    );
+    const ticket = await InvestorSupportTicket.findByIdAndUpdate(req.params.ticketId, { $set: { status: req.body.status } }, { new: true });
     if (!ticket) return res.status(404).json({ message: "Support request not found." });
     return res.json({ ticket });
-  } catch (error) {
-    return res.status(500).json({ message: "Unable to update support status." });
-  }
+  } catch (error) { return res.status(500).json({ message: "Unable to update support status." }); }
 });
 
 app.post("/api/users", async (req, res) => {
@@ -2261,6 +2242,7 @@ app.patch("/api/users/registration-details", async (req, res) => {
     const data = await readDashboard();
     const user = (data.users || []).find((item) => item.email.toLowerCase() === email.trim().toLowerCase());
     if (!user) return res.status(404).json({ message: "Registered user not found" });
+    // Approved investors must change bank details through the approval flow.
     if (bankInfo && user.approvalStatus === "Approved") {
       return res.status(403).json({ message: "Change bank details from your investor profile." });
     }
@@ -2716,10 +2698,7 @@ app.post("/api/projects", requireStaff("admin", "manager"), parseProjectUpload, 
       pincode,
       photos: uploadedPhotos.map((file) => `/uploads/${file.filename}`),
       videos: uploadedVideos.map((file) => `/uploads/${file.filename}`),
-      ...(uploadedProjectDocument ? {
-        projectDocument: `/uploads/${uploadedProjectDocument.filename}`,
-        projectDocumentName: uploadedProjectDocument.originalname
-      } : {})
+      ...(uploadedProjectDocument ? { projectDocument: `/uploads/${uploadedProjectDocument.filename}`, projectDocumentName: uploadedProjectDocument.originalname } : {})
     };
 
     data.projects.push(project);
@@ -2765,13 +2744,8 @@ app.post("/api/projects", requireStaff("admin", "manager"), parseProjectUpload, 
 });
 
 require("./bankAccounts")(app, {
-  requireInvestor,
-  requireStaff,
-  readDashboard,
-  saveDashboard,
-  InvestorNotification,
-  StaffNotification,
-  Employee
+  requireInvestor, requireStaff, readDashboard, saveDashboard,
+  InvestorNotification, StaffNotification, Employee
 });
 
 app.get("/api/health", (req, res) => {

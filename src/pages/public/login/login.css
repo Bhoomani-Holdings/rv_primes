@@ -1,5 +1,18 @@
-.login-page {
+.login-layout {
   min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: #f4f6f8;
+}
+
+/* Home page laaga scrollbar width same ga undali, appude header same ga vastundi */
+html:has(.login-layout) {
+  overflow-y: scroll;
+}
+
+.login-page {
+  flex: 1;
   display: grid;
   place-items: center;
   padding: 32px 18px;
