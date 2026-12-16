@@ -14,12 +14,14 @@ import ProfilePictureUpload from "../../../components/ProfilePictureUpload";
 import RoleProfile, { getEmployeeProfileSections } from "../../../components/RoleProfile/RoleProfile";
 import UsersPage from "../../admin/Users/Users";
 import UserDetailsPage from "../../admin/Users/UserDetails";
+import AddCustomerPage from "../../admin/Users/AddCustomer/AddCustomer";
 import KycReviewPage from "../../admin/KycReview/KycReview";
 import KycInvestorDetailsPage from "../../admin/KycReview/KycInvestorDetails";
 import InvestorSupportRequests from "../../admin/Support/InvestorSupportRequests";
 import StaffNotifications from "../../../components/StaffNotifications/StaffNotifications";
 import useStaffNotifications from "../../../hooks/useStaffNotifications";
 import { FiMessageCircle } from "react-icons/fi";
+import BankApprovals from "../../../components/BankApprovals/BankApprovals";
 import "./manager.css";
 
 const managerItems = [
@@ -34,6 +36,7 @@ const managerNavigationItems = [
   ...managerItems.slice(0, 3),
   { name: "Users", icon: "♙" },
   { name: "KYC Approvals", icon: "✓" },
+  { name: "Bank Approvals", icon: "✓" },
   { name: "Support", icon: <FiMessageCircle aria-hidden="true" /> },
   ...managerItems.slice(3)
 ];
@@ -52,15 +55,16 @@ export default function ManagerDashboard() {
   const staffNotifications = useStaffNotifications(session);
   const managerPath = location.pathname.replace(/^\/manager\/?/, "").split("/").filter(Boolean);
   const section = managerPath[0] || "dashboard";
-  const skipDashboardLoad = ["support", "notifications"].includes(section);
+  const skipDashboardLoad = ["support", "notifications"].includes(section) || (section === "users" && managerPath[1] === "new");
   const projectId = section === "projects" && managerPath[1] !== "new" ? managerPath[1] : undefined;
   const projectMode = section === "projects" ? (managerPath[1] === "new" ? "create" : projectId ? "edit" : "list") : "list";
   const employeeMode = section !== "employees" ? "list" : managerPath[1] === "new" ? "create" : managerPath[1] ? "detail" : "list";
   const employeeId = employeeMode === "detail" ? managerPath[1] : undefined;
-  const userId = section === "users" ? managerPath[1] : undefined;
+  const isAddUser = section === "users" && managerPath[1] === "new";
+  const userId = section === "users" && !isAddUser ? managerPath[1] : undefined;
   const kycUserId = section === "kyc-approvals" ? managerPath[1] : undefined;
   const careerId = section === "careers" && managerPath[1] && managerPath[2] === "applicants" ? managerPath[1] : undefined;
-  const activePage = section === "projects" ? "Projects" : section === "employees" ? "Employees" : section === "users" ? "Users" : section === "kyc-approvals" ? "KYC Approvals" : section === "careers" ? "Careers" : section === "support" ? "Support" : section === "notifications" ? "Notifications" : section === "profile" ? "Profile" : "Dashboard";
+  const activePage = section === "projects" ? "Projects" : section === "employees" ? "Employees" : section === "users" ? "Users" : section === "kyc-approvals" ? "KYC Approvals" : section === "bank-approvals" ? "Bank Approvals" : section === "careers" ? "Careers" : section === "support" ? "Support" : section === "notifications" ? "Notifications" : section === "profile" ? "Profile" : "Dashboard";
   const [data, setData] = useState({ dashboard: null, projects: [], employees: [] });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -92,7 +96,7 @@ export default function ManagerDashboard() {
   if (!session) return <Navigate to={ROUTES.EMPLOYEE_LOGIN} replace />;
   if (session.userRole !== "manager") return <Navigate to={ROUTES.EMPLOYEE_DASHBOARD} replace />;
 
-  const goTo = (name) => navigate(name === "Dashboard" ? "/manager" : `/manager/${name === "KYC Approvals" ? "kyc-approvals" : name.toLowerCase()}`);
+  const goTo = (name) => navigate(name === "Dashboard" ? "/manager" : `/manager/${name === "KYC Approvals" ? "kyc-approvals" : name === "Bank Approvals" ? "bank-approvals" : name.toLowerCase()}`);
   const logout = async () => {
     try {
       if (session?.accessToken) await endStaffSession(session.accessToken);
@@ -140,8 +144,9 @@ export default function ManagerDashboard() {
           <div className="manager-message manager-error" role="alert"><p>{error}</p><button onClick={loadData}>Try again</button></div>
         ) : section === "projects" ? <ProjectsPage mode={projectMode} basePath="/manager/projects" projectId={projectId} onProjectCreated={loadData} onProjectUpdated={loadData} /> :
           section === "employees" ? <EmployeesPage mode={employeeMode} basePath="/manager/employees" employeeId={employeeId} /> :
-          section === "users" ? userId ? <UserDetailsPage userId={userId} basePath="/manager/users" /> : <UsersPage basePath="/manager/users" /> :
+          section === "users" ? isAddUser ? <AddCustomerPage basePath="/manager/users" kycBasePath="/manager/kyc-approvals" staffRole="manager" entityLabel="User" /> : userId ? <UserDetailsPage userId={userId} basePath="/manager/users" /> : <UsersPage basePath="/manager/users" /> :
           section === "kyc-approvals" ? kycUserId ? <KycInvestorDetailsPage userId={kycUserId} basePath="/manager/kyc-approvals" /> : <KycReviewPage basePath="/manager/kyc-approvals" /> :
+          section === "bank-approvals" ? <BankApprovals staffRole="manager" /> :
           section === "careers" ? careerId ? <CareerApplicantsPage careerId={careerId} basePath="/manager/careers" /> : <CareersPage basePath="/manager/careers" /> :
           section === "support" ? <InvestorSupportRequests staffRole="manager" /> :
           section === "notifications" ? <StaffNotifications {...staffNotifications} onMarkAllRead={staffNotifications.markAllRead} /> :

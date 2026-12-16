@@ -6,7 +6,7 @@ const adminItems = [
   { name: "Dashboard", icon: "⌂" }, { name: "Projects", icon: "▦" },
   { name: "Units", icon: "▣" }, { name: "Pricing Management", icon: "◇" },
   { name: "Users", icon: "♙" }, { name: "Employees", icon: "♙" },
-  { name: "Careers", icon: "▤" }, { name: "KYC Approvals", icon: "✓" },
+  { name: "Careers", icon: "▤" }, { name: "KYC Approvals", icon: "✓" }, { name: "Bank Approvals", icon: "✓" },
   { name: "Transactions", icon: "◇" }, { name: "Reports", icon: "▥" },
   { name: "Settings", icon: "⚙" }, { name: "Configurations", icon: "⌘" },
   { name: "Home Configurations", icon: "▧" },
