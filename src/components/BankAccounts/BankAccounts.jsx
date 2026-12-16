@@ -5,9 +5,9 @@ import {
   saveInvestorBankAccount,
   setInvestorBankPriority
 } from "../../services/investorService";
-import { SLOTS, reviewedBy } from "./bankAccountUtils";
 import "./BankAccounts.css";
 
+const SLOTS = { 1: "Primary", 2: "Secondary", 3: "3rd account" };
 const EMPTY = { accountHolderName: "", bankName: "", accountNumber: "", ifscCode: "" };
 const FIELDS = [
   ["accountHolderName", "Account holder name", { maxLength: 100 }],
@@ -92,74 +92,78 @@ export default function BankAccounts() {
           <table className="bank-accounts__table">
             <thead>
               <tr>
-                <th scope="col">Account</th>
-                {FIELDS.map(([name, label]) => <th scope="col" key={name}>{label}</th>)}
-                <th scope="col">Status</th>
-                <th scope="col">Actions</th>
+                <th scope="col">Details</th>
+                {[1, 2, 3].map((item) => <th scope="col" key={item}>{SLOTS[item]}</th>)}
               </tr>
             </thead>
             <tbody>
-              {bySlot.map((account, index) => {
-                const locked = account?.priority === 1 && account.status !== "Rejected";
-                const missing = account && (!account.branchName || !account.bankAddress);
-                return (
-                  <tr key={index}>
-                    <th scope="row">{SLOTS[index + 1]}</th>
-                    {FIELDS.map(([name]) => <td key={name}>{account?.[name] || "—"}</td>)}
-                    <td>
-                      {account ? (
-                        <span className={`bank-accounts__status bank-accounts__status--${account.status.toLowerCase()}`}>
-                          {account.status}
-                        </span>
-                      ) : "—"}
-                      {account && account.status !== "Pending" && (
-                        <p className="bank-accounts__note">{reviewedBy(account)}</p>
-                      )}
-                      {account?.status === "Rejected" && account.review?.reason && (
-                        <p className="bank-accounts__error">{account.review.reason}</p>
-                      )}
-                    </td>
-                    <td>
-                      {account ? (
-                        <div className="bank-accounts__actions">
-                          {locked && !missing && <span className="bank-accounts__note">Locked</span>}
-                          {(!locked || missing) && (
-                            <button type="button" disabled={busy} onClick={() => openForm(account)}>
-                              {locked ? "Add branch details" : "Edit"}
-                            </button>
-                          )}
-                          {account.priority !== 1 && (
-                            <>
-                              {account.status === "Approved" && (
-                                <button
-                                  type="button"
-                                  className="bank-accounts__primary"
-                                  disabled={busy}
-                                  onClick={() => {
-                                    if (window.confirm(`Make the account ending ${account.accountNumber.slice(-4)} your primary? Payments will go to this account.`)) {
-                                      run(() => setInvestorBankPriority(account._id, 1));
-                                    }
-                                  }}
-                                >
-                                  Make primary
-                                </button>
-                              )}
+              {FIELDS.map(([name, label]) => (
+                <tr key={name}>
+                  <th scope="row">{label}</th>
+                  {bySlot.map((account, index) => <td key={index}>{account?.[name] || "—"}</td>)}
+                </tr>
+              ))}
+              <tr>
+                <th scope="row">Status</th>
+                {bySlot.map((account, index) => (
+                  <td key={index}>
+                    {account ? (
+                      <span className={`bank-accounts__status bank-accounts__status--${account.status.toLowerCase()}`}>
+                        {account.status}
+                      </span>
+                    ) : "—"}
+                    {account?.status === "Rejected" && account.review?.reason && (
+                      <p className="bank-accounts__error">{account.review.reason}</p>
+                    )}
+                  </td>
+                ))}
+              </tr>
+              <tr>
+                <th scope="row">Actions</th>
+                {bySlot.map((account, index) => {
+                  if (!account) return <td key={index}>—</td>;
+                  const locked = account.priority === 1 && account.status !== "Rejected";
+                  const missing = !account.branchName || !account.bankAddress;
+                  return (
+                    <td key={index}>
+                      <div className="bank-accounts__actions">
+                        {locked && !missing && <span className="bank-accounts__note">Locked</span>}
+                        {(!locked || missing) && (
+                          <button type="button" disabled={busy} onClick={() => openForm(account)}>
+                            {locked ? "Add branch details" : "Edit"}
+                          </button>
+                        )}
+                        {account.priority !== 1 && (
+                          <>
+                            {account.status === "Approved" && (
                               <button
                                 type="button"
+                                className="bank-accounts__primary"
                                 disabled={busy}
-                                onClick={() => run(() => setInvestorBankPriority(account._id, account.priority === 2 ? 3 : 2))}
+                                onClick={() => {
+                                  if (window.confirm(`Make the account ending ${account.accountNumber.slice(-4)} your primary? Payments will go to this account.`)) {
+                                    run(() => setInvestorBankPriority(account._id, 1));
+                                  }
+                                }}
                               >
-                                Make {SLOTS[account.priority === 2 ? 3 : 2]}
+                                Make primary
                               </button>
-                              <button type="button" className="bank-accounts__delete" disabled={busy} onClick={() => remove(account)}>Delete</button>
-                            </>
-                          )}
-                        </div>
-                      ) : "—"}
+                            )}
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => run(() => setInvestorBankPriority(account._id, account.priority === 2 ? 3 : 2))}
+                            >
+                              Make {SLOTS[account.priority === 2 ? 3 : 2]}
+                            </button>
+                            <button type="button" className="bank-accounts__delete" disabled={busy} onClick={() => remove(account)}>Delete</button>
+                          </>
+                        )}
+                      </div>
                     </td>
-                  </tr>
-                );
-              })}
+                  );
+                })}
+              </tr>
             </tbody>
           </table>
         </div>

@@ -15,10 +15,8 @@ import {
 import { RiWallet3Line } from "react-icons/ri";
 import { useNavigate } from "react-router-dom";
 import { ROUTES } from "../../../routes/routesPath";
-import { apiAssetUrl } from "../../../config/api";
 import {
   createInvestorSupportTicket,
-  sendInvestorSupportMessage,
   getInvestorDocuments,
   getInvestorEarnings,
   getInvestorNotifications,
@@ -166,9 +164,6 @@ function InvestorPortalPage({ page }) {
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState("");
   const [supportForm, setSupportForm] = useState({ subject: "", category: "Other", message: "" });
-  const [supportFiles, setSupportFiles] = useState([]);
-  const [supportReplies, setSupportReplies] = useState({});
-  const [replyFiles, setReplyFiles] = useState({});
 
   useEffect(() => {
     let active = true;
@@ -227,11 +222,8 @@ function InvestorPortalPage({ page }) {
     setBusy(true);
     setActionError("");
     try {
-      const form = new FormData(); Object.entries(supportForm).forEach(([key, value]) => form.append(key, value));
-      supportFiles.forEach((file) => form.append("attachments", file));
-      await createInvestorSupportTicket(form);
+      await createInvestorSupportTicket(supportForm);
       setSupportForm({ subject: "", category: "Other", message: "" });
-      setSupportFiles([]);
       setReloadKey((key) => key + 1);
     } catch (actionFailure) {
       setActionError(actionFailure.message || "Unable to submit support request.");
@@ -470,8 +462,6 @@ function InvestorPortalPage({ page }) {
                 {["Account", "Documents", "Investments", "Payments", "Other"].map((category) => <option key={category}>{category}</option>)}
               </select></label>
               <label>Message<textarea required minLength={5} maxLength={2000} rows={5} value={supportForm.message} onChange={(event) => setSupportForm({ ...supportForm, message: event.target.value })} /></label>
-              <label>Attach files (up to 3, 10 MB each)<input type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx,.txt" onChange={(event) => setSupportFiles(Array.from(event.target.files || []).slice(0, 3))} /></label>
-              {supportFiles.length > 0 && <small>{supportFiles.map((file) => file.name).join(", ")}</small>}
               <button className="investor-portal__button" type="submit" disabled={busy}><FiSend aria-hidden="true" />{busy ? "Submitting…" : "Submit request"}</button>
             </form>
           </section>
@@ -484,15 +474,6 @@ function InvestorPortalPage({ page }) {
                   <article className="investor-portal__ticket" key={ticket._id}>
                     <div><span>{ticket.category}</span><span className={`investor-portal__status investor-portal__status--${String(ticket.status).toLowerCase().replace(/\s+/g, "-")}`}>{ticket.status}</span></div>
                     <h3>{ticket.subject}</h3><p>{ticket.message}</p><small>{formatDate(ticket.createdAt)}</small>
-                    <div className="support-conversation">
-                      <strong>Conversation</strong>
-                      {(ticket.messages || []).map((item) => <div className={`support-message ${item.senderRole === "investor" ? "is-mine" : ""}`} key={item.id || item.createdAt}><b>{item.senderName || item.senderRole}</b><p>{item.message}</p><small>{formatDate(item.createdAt)}</small>{(item.attachments || []).map((file) => <a key={file.url} href={apiAssetUrl(file.url)} target="_blank" rel="noreferrer">{file.name}</a>)}</div>)}
-                      <form onSubmit={async (event) => { event.preventDefault(); setBusy(true); setActionError(""); try { await sendInvestorSupportMessage(ticket._id, supportReplies[ticket._id] || "", replyFiles[ticket._id] || []); setSupportReplies({ ...supportReplies, [ticket._id]: "" }); setReplyFiles({ ...replyFiles, [ticket._id]: [] }); setReloadKey((key) => key + 1); } catch (failure) { setActionError(failure.message || "Unable to send message."); } finally { setBusy(false); } }}>
-                        <textarea rows={2} placeholder="Write a reply…" value={supportReplies[ticket._id] || ""} onChange={(event) => setSupportReplies({ ...supportReplies, [ticket._id]: event.target.value })} />
-                        <input type="file" multiple onChange={(event) => setReplyFiles({ ...replyFiles, [ticket._id]: Array.from(event.target.files || []).slice(0, 3) })} />
-                        <button className="investor-portal__button" type="submit" disabled={busy}><FiSend />Send reply</button>
-                      </form>
-                    </div>
                   </article>
                 ))}
               </div>}

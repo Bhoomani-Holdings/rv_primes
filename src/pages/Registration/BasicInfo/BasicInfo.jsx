@@ -330,13 +330,6 @@ export default function BasicInfo({ staffMode = false, onCancel, onCustomerCreat
 
   return (
     <div ref={formContainerRef} className={styles.basicContainer}>
-      {!staffMode && (
-        <div className={styles.topBar}>
-          <button type="button" className={styles.existingUsersBtn} onClick={() => navigate(ROUTES.LOGIN)}>
-            Existing Users
-          </button>
-        </div>
-      )}
       <h2 className={styles.basicTitle}>{staffMode ? "Customer Basic Details" : "Registration Form"}</h2>
       <p className={styles.basicSubtitle}>
         {staffMode ? "Fill in the customer’s details. KYC comes next." : "Please fill in the details below"}
