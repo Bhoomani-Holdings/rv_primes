@@ -9,7 +9,7 @@ const adminItems = [
   { name: "Careers", icon: "▤" }, { name: "KYC Approvals", icon: "✓" }, { name: "Bank Approvals", icon: "✓" },
   { name: "Transactions", icon: "◇" }, { name: "Reports", icon: "▥" },
   { name: "Settings", icon: "⚙" }, { name: "Configurations", icon: "⌘" },
-  { name: "Home Configurations", icon: "▧" },
+  { name: "Home Configurations", icon: "▧" }, { name: "Site Statistics", icon: "▲" },
   { name: "Support", icon: <FiMessageCircle aria-hidden="true" /> },
   { name: "Notifications", icon: "♧", notification: 3 }
 ];
