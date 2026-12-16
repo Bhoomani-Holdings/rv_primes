@@ -14,7 +14,7 @@ const request = async (path, options = {}) => {
     ...options,
     headers: {
       Authorization: `Bearer ${session.accessToken}`,
-      ...(options.body && !(options.body instanceof FormData) ? { "Content-Type": "application/json" } : {}),
+      ...(options.body ? { "Content-Type": "application/json" } : {}),
       ...options.headers
     }
   });
@@ -41,13 +41,9 @@ export const markInvestorNotificationsRead = () => request("/investor/notificati
 });
 export const getInvestorSupportTickets = () => request("/investor/support");
 export const createInvestorSupportTicket = (ticket) => request("/investor/support", {
-  method: "POST", body: ticket instanceof FormData ? ticket : JSON.stringify(ticket)
+  method: "POST",
+  body: JSON.stringify(ticket)
 });
-export const sendInvestorSupportMessage = (ticketId, message, files) => {
-  const form = new FormData(); form.append("message", message || "");
-  [...files].forEach((file) => form.append("attachments", file));
-  return request(`/investor/support/${ticketId}/messages`, { method: "POST", body: form });
-};
 
 export const getInvestorAccessStatus = () => request("/investor/access-status");
 export const processInvestorSelfPayment = (payload) => request("/investor/process-payment", {

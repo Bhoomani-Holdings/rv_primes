@@ -164,13 +164,3 @@ export const processInvestorPayment = async (userId, payload) => {
   if (!response.ok) throw new Error(result.message || "Unable to process payment");
   return result;
 };
-
-export const getUserBankAccounts = async (userId) => {
-  const session = JSON.parse(sessionStorage.getItem("adminSession") || sessionStorage.getItem("employeeSession") || "null");
-  const response = await fetch(`${API_URL}/staff/users/${userId}/bank-accounts`, {
-    headers: session?.accessToken ? { Authorization: `Bearer ${session.accessToken}` } : {}
-  });
-  const result = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(result.message || "Unable to load bank accounts");
-  return result;
-};

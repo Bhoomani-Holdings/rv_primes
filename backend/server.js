@@ -11,7 +11,7 @@ const app = express();
 
 const PORT = Number(process.env.PORT) || 5000;
 const MONGODB_URI = process.env.MONGODB_URI || "mongodb://127.0.0.1:27017/rvprimes";
-const allowedOrigins = String(process.env.CORS_ORIGINS || "http://localhost:5174")
+const allowedOrigins = String(process.env.CORS_ORIGINS || "http://localhost:5173")
   .split(",")
   .map((origin) => origin.trim().replace(/\/+$/, ""))
   .filter(Boolean);
@@ -197,8 +197,7 @@ const investorSupportTicketSchema = new mongoose.Schema({
   subject: { type: String, required: true, trim: true, maxlength: 120 },
   category: { type: String, required: true, trim: true, maxlength: 80 },
   message: { type: String, required: true, trim: true, maxlength: 2000 },
-  status: { type: String, enum: ["Open", "In Progress", "Resolved"], default: "Open" },
-  messages: { type: [mongoose.Schema.Types.Mixed], default: [] }
+  status: { type: String, enum: ["Open", "In Progress", "Resolved"], default: "Open" }
 }, { collection: "investorsupporttickets", timestamps: true, versionKey: false });
 investorSupportTicketSchema.index({ userId: 1, createdAt: -1 });
 const InvestorSupportTicket = mongoose.model("InvestorSupportTicket", investorSupportTicketSchema);
@@ -449,20 +448,6 @@ const upload = multer({
       const mediaType = file.fieldname === "photos" ? "image" : "video";
       return callback(new Error(`Unsupported ${mediaType} format.`));
     }
-    callback(null, true);
-  }
-});
-
-const supportAttachmentUpload = multer({
-  storage: multer.diskStorage({
-    destination: uploadDirectory,
-    filename: (req, file, callback) => callback(null, `${crypto.randomUUID()}${path.extname(file.originalname).toLowerCase()}`)
-  }),
-  limits: { fileSize: 10 * 1024 * 1024, files: 3 },
-  fileFilter: (req, file, callback) => {
-    const allowed = new Set([".pdf", ".png", ".jpg", ".jpeg", ".webp", ".doc", ".docx", ".xls", ".xlsx", ".txt"]);
-    const ext = path.extname(file.originalname).toLowerCase();
-    if (!allowed.has(ext)) return callback(new Error("Attach PDF, image, Word, Excel, or text files only."));
     callback(null, true);
   }
 });
@@ -2000,7 +1985,7 @@ app.get("/api/investor/support", requireInvestor, async (req, res) => {
   }
 });
 
-app.post("/api/investor/support", requireInvestor, supportAttachmentUpload.array("attachments", 3), async (req, res) => {
+app.post("/api/investor/support", requireInvestor, async (req, res) => {
   const { subject, category, message } = req.body || {};
   const allowedCategories = ["Account", "Documents", "Investments", "Payments", "Other"];
   if (typeof subject !== "string" || subject.trim().length < 3 || subject.trim().length > 120 ||
@@ -2014,8 +1999,7 @@ app.post("/api/investor/support", requireInvestor, supportAttachmentUpload.array
       userId: req.investor.userId,
       subject: subject.trim(),
       category,
-      message: message.trim(),
-      messages: [supportMessagePayload(message.trim(), "investor", "Investor", req.files || [])]
+      message: message.trim()
     });
     const result = ticket.toObject();
     delete result.userId;
@@ -2043,7 +2027,6 @@ app.get("/api/staff/support", requireStaff("admin", "manager", "employee"), asyn
         category: ticket.category,
         message: ticket.message,
         status: ticket.status,
-        messages: ticket.messages || [],
         submittedAt: ticket.createdAt,
         investor: {
           fullName: investor?.fullName || `Investor ${userId}`,
@@ -2057,51 +2040,6 @@ app.get("/api/staff/support", requireStaff("admin", "manager", "employee"), asyn
     console.error("Unable to load investor support requests for staff:", error);
     return res.status(500).json({ message: "Unable to load investor support requests." });
   }
-});
-
-const supportMessagePayload = (message, senderRole, senderName, files = []) => ({
-  id: crypto.randomUUID(), message: String(message || "").trim(), senderRole, senderName,
-  createdAt: new Date(), attachments: files.map((file) => ({ name: file.originalname, url: `/uploads/${file.filename}`, size: file.size, mimeType: file.mimetype }))
-});
-
-app.post("/api/investor/support/:ticketId/messages", requireInvestor, supportAttachmentUpload.array("attachments", 3), async (req, res) => {
-  try {
-    const ticket = await InvestorSupportTicket.findOne({ _id: req.params.ticketId, userId: req.investor.userId });
-    if (!ticket) return res.status(404).json({ message: "Support request not found." });
-    const message = String(req.body.message || "").trim();
-    if (!message && !(req.files || []).length) return res.status(400).json({ message: "Write a message or attach a file." });
-    if (message.length > 2000) return res.status(400).json({ message: "Message must be 2,000 characters or fewer." });
-    ticket.messages.push(supportMessagePayload(message, "investor", "Investor", req.files));
-    if (ticket.status === "Resolved") ticket.status = "Open";
-    await ticket.save();
-    return res.status(201).json({ ticket });
-  } catch (error) { console.error("Investor support reply failed:", error); return res.status(500).json({ message: "Unable to send your message." }); }
-});
-
-app.post("/api/staff/support/:ticketId/messages", requireStaff("admin", "manager", "employee"), supportAttachmentUpload.array("attachments", 3), async (req, res) => {
-  try {
-    const ticket = await InvestorSupportTicket.findById(req.params.ticketId);
-    if (!ticket) return res.status(404).json({ message: "Support request not found." });
-    const message = String(req.body.message || "").trim();
-    if (!message && !(req.files || []).length) return res.status(400).json({ message: "Write a message or attach a file." });
-    if (message.length > 2000) return res.status(400).json({ message: "Message must be 2,000 characters or fewer." });
-    const role = req.staff?.role || req.staff?.userRole || "staff";
-    const name = req.staff?.fullName || req.staff?.name || role;
-    ticket.messages.push(supportMessagePayload(message, role, name, req.files));
-    if (ticket.status === "Resolved") ticket.status = "In Progress";
-    await ticket.save();
-    return res.status(201).json({ ticket });
-  } catch (error) { console.error("Staff support reply failed:", error); return res.status(500).json({ message: "Unable to send your reply." }); }
-});
-
-app.patch("/api/staff/support/:ticketId/status", requireStaff("admin", "manager", "employee"), async (req, res) => {
-  const allowed = ["Open", "In Progress", "Resolved"];
-  if (!allowed.includes(req.body?.status)) return res.status(400).json({ message: "Choose a valid support status." });
-  try {
-    const ticket = await InvestorSupportTicket.findByIdAndUpdate(req.params.ticketId, { $set: { status: req.body.status } }, { new: true });
-    if (!ticket) return res.status(404).json({ message: "Support request not found." });
-    return res.json({ ticket });
-  } catch (error) { return res.status(500).json({ message: "Unable to update support status." }); }
 });
 
 app.post("/api/users", async (req, res) => {

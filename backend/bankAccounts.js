@@ -212,30 +212,6 @@ module.exports = (app, {
     })));
   }));
 
-  // All bank accounts of one investor, for the staff user-details page.
-  app.get("/api/staff/users/:id/bank-accounts", requireStaff(...STAFF_ROLES), handle(async (req, res) => {
-    const userId = Number(req.params.id);
-    if (!Number.isInteger(userId)) return res.status(400).json({ message: "Invalid user." });
-    const accounts = await listFor(userId);
-    if (accounts.length) return res.json(accounts);
-    // Not opened the profile yet: show the account given at registration.
-    const data = await readDashboard();
-    const user = (data.users || []).find((item) => Number(item.id) === userId);
-    const old = user?.bankDetails;
-    if (!old?.accountnumber) return res.json([]);
-    res.json([{
-      priority: 1,
-      accountHolderName: old.accountholdername || user.fullName,
-      bankName: old.bankname || "",
-      branchName: "",
-      bankAddress: "",
-      accountNumber: old.accountnumber,
-      ifscCode: old.ifsccode || "",
-      status: user.kycStatus === "Approved" ? "Approved" : "Pending",
-      review: null
-    }]);
-  }));
-
   app.patch("/api/staff/bank-accounts/:id", requireStaff(...STAFF_ROLES), handle(async (req, res) => {
     const status = req.body?.status;
     if (!["Approved", "Rejected"].includes(status)) return res.status(400).json({ message: "Invalid status." });
