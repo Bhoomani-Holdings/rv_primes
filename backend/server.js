@@ -197,7 +197,8 @@ const investorSupportTicketSchema = new mongoose.Schema({
   subject: { type: String, required: true, trim: true, maxlength: 120 },
   category: { type: String, required: true, trim: true, maxlength: 80 },
   message: { type: String, required: true, trim: true, maxlength: 2000 },
-  status: { type: String, enum: ["Open", "In Progress", "Resolved"], default: "Open" }
+  status: { type: String, enum: ["Open", "In Progress", "Resolved"], default: "Open" },
+  messages: { type: [mongoose.Schema.Types.Mixed], default: [] }
 }, { collection: "investorsupporttickets", timestamps: true, versionKey: false });
 investorSupportTicketSchema.index({ userId: 1, createdAt: -1 });
 const InvestorSupportTicket = mongoose.model("InvestorSupportTicket", investorSupportTicketSchema);
@@ -400,6 +401,7 @@ const kycFacePhotoDirectory = path.join(uploadsRoot, "private_uploads", "kyc-fac
 const maxImageSize = 5 * 1024 * 1024;
 const maxVideoSize = 50 * 1024 * 1024;
 const maxResumeSize = 5 * 1024 * 1024;
+const maxProjectDocumentSize = 20 * 1024 * 1024;
 
 fs.mkdirSync(uploadDirectory, { recursive: true });
 fs.mkdirSync(resumeUploadDirectory, { recursive: true });
@@ -437,12 +439,30 @@ const upload = multer({
   }),
   limits: { fileSize: maxVideoSize },
   fileFilter: (req, file, callback) => {
-    const allowedExtensions = allowedMediaExtensions[file.fieldname];
     const extension = path.extname(file.originalname).toLowerCase();
+    if (file.fieldname === "projectDocument") {
+      if (![".pdf", ".doc", ".docx"].includes(extension)) return callback(new Error("Upload a PDF, DOC, or DOCX document."));
+      return callback(null, true);
+    }
+    const allowedExtensions = allowedMediaExtensions[file.fieldname];
     if (!allowedExtensions || !allowedExtensions.has(extension)) {
       const mediaType = file.fieldname === "photos" ? "image" : "video";
       return callback(new Error(`Unsupported ${mediaType} format.`));
     }
+    callback(null, true);
+  }
+});
+
+const supportAttachmentUpload = multer({
+  storage: multer.diskStorage({
+    destination: uploadDirectory,
+    filename: (req, file, callback) => callback(null, `${crypto.randomUUID()}${path.extname(file.originalname).toLowerCase()}`)
+  }),
+  limits: { fileSize: 10 * 1024 * 1024, files: 3 },
+  fileFilter: (req, file, callback) => {
+    const allowed = new Set([".pdf", ".png", ".jpg", ".jpeg", ".webp", ".doc", ".docx", ".xls", ".xlsx", ".txt"]);
+    const ext = path.extname(file.originalname).toLowerCase();
+    if (!allowed.has(ext)) return callback(new Error("Attach PDF, image, Word, Excel, or text files only."));
     callback(null, true);
   }
 });
@@ -530,7 +550,8 @@ const removeUploadedFiles = (files = {}) => {
 const parseProjectUpload = (req, res, next) => {
   upload.fields([
     { name: "photos" },
-    { name: "videos" }
+    { name: "videos" },
+    { name: "projectDocument", maxCount: 1 }
   ])(req, res, (error) => {
     if (!error) return next();
 
@@ -538,7 +559,9 @@ const parseProjectUpload = (req, res, next) => {
     const message = error.code === "LIMIT_FILE_SIZE"
       ? error.field === "photos"
         ? "Image size must be less than 5 MB."
-        : "Video size must be less than 50 MB."
+        : error.field === "projectDocument"
+          ? "Document size must be less than 20 MB."
+          : "Video size must be less than 50 MB."
       : error.message || "Unable to upload project media.";
     return res.status(400).json({ message });
   });
@@ -1594,7 +1617,7 @@ app.get("/api/admin/investors/:userId/holdings", requireStaff("admin", "manager"
   }
 });
 
-app.post("/api/admin/investors/:userId/process-payment", requireStaff("admin", "manager"), async (req, res) => {
+app.post("/api/admin/investors/:userId/process-payment", requireStaff("admin", "manager", "employee"), async (req, res) => {
   try {
     const userId = Number(req.params.userId);
     const body = req.body || {};
@@ -1858,24 +1881,75 @@ app.get("/api/investor/withdrawals", requireInvestor, async (req, res) => {
 
 app.get("/api/investor/documents", requireInvestor, async (req, res) => {
   try {
-    const holdings = await InvestorHolding.find({ userId: req.investor.userId })
-      .sort({ purchasedAt: -1, createdAt: -1 })
-      .lean();
+    const [holdings, data, payments] = await Promise.all([
+      InvestorHolding.find({ userId: req.investor.userId })
+        .sort({ purchasedAt: -1, createdAt: -1 })
+        .lean(),
+      readDashboard(),
+      InvestorLedgerEntry.find({ userId: req.investor.userId, type: "Investment" })
+        .sort({ createdAt: -1 })
+        .lean()
+    ]);
 
-    const propertyDocuments = holdings.map((holding) => ({
-      id: String(holding._id),
-      name: `Sale Deed - ${holding.projectName}`,
-      projectName: holding.projectName,
-      location: holding.location,
-      unit: holding.unit,
-      units: holding.units,
-      investedAmount: holding.investedAmount,
-      status: holding.status,
-      purchasedAt: holding.purchasedAt
-    }));
+    const user = req.investor.user || {};
+    const kyc = user.kycDetails || {};
+    const aadhaarDigits = String(kyc.aadhaarnumber || kyc.aadhaarNumber || "").replace(/\D/g, "");
+    const investor = {
+      id: user.id,
+      investorId: user.investorId,
+      fullName: user.fullName || [user.firstName, user.lastName].filter(Boolean).join(" "),
+      firstName: user.firstName,
+      lastName: user.lastName,
+      email: user.email,
+      mobileNumber: user.mobileNumber,
+      address: user.address,
+      address1: user.address1,
+      city: user.city,
+      state: user.state,
+      pincode: user.pincode,
+      country: user.country,
+      kycDetails: {
+        pancardnumber: kyc.pancardnumber || kyc.pannumber || kyc.panNumber || "",
+        aadhaarnumber: aadhaarDigits.length >= 4 ? aadhaarDigits.slice(-4) : ""
+      }
+    };
+
+    const projectFields = [
+      "id", "name", "projectType", "street", "city", "totalLandArea", "landAreaUnit", "totalUnits", "currentValue",
+      "surveyNumbers", "mandal", "subRegistrarOffice", "boundaryNorth", "boundarySouth", "boundaryEast", "boundaryWest",
+      "linkDocNumber", "linkDocDate", "khataPassbookNo", "ecNumber", "ecPeriod", "boardResolutionDate",
+      "locationSketchRef", "cooperationDays", "projectDocument", "projectDocumentName"
+    ];
+    const usedPayments = new Set();
+
+    const propertyDocuments = holdings.map((holding) => {
+      const project = (data?.projects || []).find((item) =>
+        String(item.name || "").trim().toLowerCase() === String(holding.projectName || "").trim().toLowerCase());
+      const payment = payments.find((entry) => !usedPayments.has(String(entry._id)) &&
+        entry.projectName === holding.projectName && Number(entry.amount) === Number(holding.investedAmount));
+      if (payment) usedPayments.add(String(payment._id));
+      const isLease = project?.projectType === "Leasing";
+      return {
+        id: String(holding._id),
+        name: `${isLease ? "Lease Agreement" : "Sale Deed"} - ${holding.projectName}`,
+        mode: isLease ? "Lease" : "Purchase",
+        projectName: holding.projectName,
+        location: holding.location,
+        unit: holding.unit,
+        units: holding.units,
+        investedAmount: holding.investedAmount,
+        status: holding.status,
+        purchasedAt: holding.purchasedAt,
+        paymentReference: payment?.reference || "",
+        project: project ? Object.fromEntries(projectFields.map((key) => [key, project[key]])) : null,
+        documentUrl: project?.projectDocument || "",
+        documentName: project?.projectDocumentName || ""
+      };
+    });
 
     return res.json({
       eligibleForLandDocuments: propertyDocuments.length > 0,
+      investor,
       propertyDocuments
     });
   } catch (error) {
@@ -1924,7 +1998,7 @@ app.get("/api/investor/support", requireInvestor, async (req, res) => {
   }
 });
 
-app.post("/api/investor/support", requireInvestor, async (req, res) => {
+app.post("/api/investor/support", requireInvestor, supportAttachmentUpload.array("attachments", 3), async (req, res) => {
   const { subject, category, message } = req.body || {};
   const allowedCategories = ["Account", "Documents", "Investments", "Payments", "Other"];
   if (typeof subject !== "string" || subject.trim().length < 3 || subject.trim().length > 120 ||
@@ -1938,7 +2012,8 @@ app.post("/api/investor/support", requireInvestor, async (req, res) => {
       userId: req.investor.userId,
       subject: subject.trim(),
       category,
-      message: message.trim()
+      message: message.trim(),
+      messages: [supportMessagePayload(message.trim(), "investor", "Investor", req.files || [])]
     });
     const result = ticket.toObject();
     delete result.userId;
@@ -1966,6 +2041,7 @@ app.get("/api/staff/support", requireStaff("admin", "manager", "employee"), asyn
         category: ticket.category,
         message: ticket.message,
         status: ticket.status,
+        messages: ticket.messages || [],
         submittedAt: ticket.createdAt,
         investor: {
           fullName: investor?.fullName || `Investor ${userId}`,
@@ -1978,6 +2054,72 @@ app.get("/api/staff/support", requireStaff("admin", "manager", "employee"), asyn
   } catch (error) {
     console.error("Unable to load investor support requests for staff:", error);
     return res.status(500).json({ message: "Unable to load investor support requests." });
+  }
+});
+
+const supportMessagePayload = (message, senderRole, senderName, files = []) => ({
+  id: crypto.randomUUID(),
+  message: String(message || "").trim(),
+  senderRole,
+  senderName,
+  createdAt: new Date(),
+  attachments: files.map((file) => ({
+    name: file.originalname,
+    url: `/uploads/${file.filename}`,
+    size: file.size,
+    mimeType: file.mimetype
+  }))
+});
+
+app.post("/api/investor/support/:ticketId/messages", requireInvestor, supportAttachmentUpload.array("attachments", 3), async (req, res) => {
+  try {
+    const ticket = await InvestorSupportTicket.findOne({ _id: req.params.ticketId, userId: req.investor.userId });
+    if (!ticket) return res.status(404).json({ message: "Support request not found." });
+    const message = String(req.body.message || "").trim();
+    if (!message && !(req.files || []).length) return res.status(400).json({ message: "Write a message or attach a file." });
+    if (message.length > 2000) return res.status(400).json({ message: "Message must be 2,000 characters or fewer." });
+    ticket.messages.push(supportMessagePayload(message, "investor", "Investor", req.files));
+    if (ticket.status === "Resolved") ticket.status = "Open";
+    await ticket.save();
+    return res.status(201).json({ ticket });
+  } catch (error) {
+    console.error("Investor support reply failed:", error);
+    return res.status(500).json({ message: "Unable to send your message." });
+  }
+});
+
+app.post("/api/staff/support/:ticketId/messages", requireStaff("admin", "manager", "employee"), supportAttachmentUpload.array("attachments", 3), async (req, res) => {
+  try {
+    const ticket = await InvestorSupportTicket.findById(req.params.ticketId);
+    if (!ticket) return res.status(404).json({ message: "Support request not found." });
+    const message = String(req.body.message || "").trim();
+    if (!message && !(req.files || []).length) return res.status(400).json({ message: "Write a message or attach a file." });
+    if (message.length > 2000) return res.status(400).json({ message: "Message must be 2,000 characters or fewer." });
+    const role = req.staff?.role || req.staff?.userRole || "staff";
+    const name = req.staff?.fullName || req.staff?.name || role;
+    ticket.messages.push(supportMessagePayload(message, role, name, req.files));
+    if (ticket.status === "Resolved") ticket.status = "In Progress";
+    await ticket.save();
+    return res.status(201).json({ ticket });
+  } catch (error) {
+    console.error("Staff support reply failed:", error);
+    return res.status(500).json({ message: "Unable to send your reply." });
+  }
+});
+
+app.patch("/api/staff/support/:ticketId/status", requireStaff("admin", "manager", "employee"), async (req, res) => {
+  const allowed = ["Open", "In Progress", "Resolved"];
+  if (!allowed.includes(req.body?.status)) return res.status(400).json({ message: "Choose a valid support status." });
+  try {
+    const ticket = await InvestorSupportTicket.findByIdAndUpdate(
+      req.params.ticketId,
+      { $set: { status: req.body.status } },
+      { new: true }
+    );
+    if (!ticket) return res.status(404).json({ message: "Support request not found." });
+    return res.json({ ticket });
+  } catch (error) {
+    return res.status(500).json({ message: "Unable to update support status." });
   }
 });
 
@@ -2119,6 +2261,9 @@ app.patch("/api/users/registration-details", async (req, res) => {
     const data = await readDashboard();
     const user = (data.users || []).find((item) => item.email.toLowerCase() === email.trim().toLowerCase());
     if (!user) return res.status(404).json({ message: "Registered user not found" });
+    if (bankInfo && user.approvalStatus === "Approved") {
+      return res.status(403).json({ message: "Change bank details from your investor profile." });
+    }
 
     if (nomineeInfo) {
       user.nomineeDetails = {
@@ -2301,6 +2446,11 @@ app.patch("/api/projects/:id", parseProjectUpload, async (req, res) => {
 
     const replacementPhotos = req.files?.photos || [];
     const uploadedVideos = req.files?.videos || [];
+    const uploadedProjectDocument = req.files?.projectDocument?.[0] || null;
+    if (uploadedProjectDocument && uploadedProjectDocument.size > maxProjectDocumentSize) {
+      removeUploadedFiles(req.files);
+      return res.status(400).json({ message: "Document size must be less than 20 MB." });
+    }
     const data = await readDashboard();
     const projectIndex = data.projects.findIndex((item) => Number(item.id) === Number(req.params.id));
     if (projectIndex === -1) {
@@ -2431,6 +2581,22 @@ app.patch("/api/projects/:id", parseProjectUpload, async (req, res) => {
         ...uploadedVideos.map((file) => `/uploads/${file.filename}`)
       ];
     }
+    if (body.deleteProjectDocument === true || body.deleteProjectDocument === "true") {
+      if (project.projectDocument) {
+        const oldPath = path.join(uploadDirectory, path.basename(project.projectDocument));
+        try { fs.unlinkSync(oldPath); } catch (error) { if (error.code !== "ENOENT") console.error(error); }
+      }
+      delete nextProject.projectDocument;
+      delete nextProject.projectDocumentName;
+    }
+    if (uploadedProjectDocument) {
+      if (project.projectDocument) {
+        const oldPath = path.join(uploadDirectory, path.basename(project.projectDocument));
+        try { fs.unlinkSync(oldPath); } catch (error) { if (error.code !== "ENOENT") console.error(error); }
+      }
+      nextProject.projectDocument = `/uploads/${uploadedProjectDocument.filename}`;
+      nextProject.projectDocumentName = uploadedProjectDocument.originalname;
+    }
 
     data.projects[projectIndex] = nextProject;
     await saveDashboard(data);
@@ -2486,6 +2652,11 @@ app.post("/api/projects", requireStaff("admin", "manager"), parseProjectUpload, 
   const categories = ["Real Estate", "Energy", "Farmland", "Commercial"];
   const uploadedPhotos = req.files?.photos || [];
   const uploadedVideos = req.files?.videos || [];
+  const uploadedProjectDocument = req.files?.projectDocument?.[0] || null;
+  if (uploadedProjectDocument && uploadedProjectDocument.size > maxProjectDocumentSize) {
+    removeUploadedFiles(req.files);
+    return res.status(400).json({ message: "Document size must be less than 20 MB." });
+  }
 
   const oversizedPhoto = uploadedPhotos.some((file) => file.size > maxImageSize);
   if (oversizedPhoto) {
@@ -2544,7 +2715,11 @@ app.post("/api/projects", requireStaff("admin", "manager"), parseProjectUpload, 
       city: city.trim(),
       pincode,
       photos: uploadedPhotos.map((file) => `/uploads/${file.filename}`),
-      videos: uploadedVideos.map((file) => `/uploads/${file.filename}`)
+      videos: uploadedVideos.map((file) => `/uploads/${file.filename}`),
+      ...(uploadedProjectDocument ? {
+        projectDocument: `/uploads/${uploadedProjectDocument.filename}`,
+        projectDocumentName: uploadedProjectDocument.originalname
+      } : {})
     };
 
     data.projects.push(project);
@@ -2587,6 +2762,16 @@ app.post("/api/projects", requireStaff("admin", "manager"), parseProjectUpload, 
     removeUploadedFiles(req.files);
     res.status(500).json({ message: "Unable to save project" });
   }
+});
+
+require("./bankAccounts")(app, {
+  requireInvestor,
+  requireStaff,
+  readDashboard,
+  saveDashboard,
+  InvestorNotification,
+  StaffNotification,
+  Employee
 });
 
 app.get("/api/health", (req, res) => {
