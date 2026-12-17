@@ -1431,6 +1431,146 @@ app.get("/api/users", async (req, res) => {
   }
 });
 
+app.patch("/api/admin/users/:id", requireStaff("admin", "manager"), async (req, res) => {
+  const userId = Number(req.params.id);
+  const body = req.body || {};
+  const stringFields = [
+    "firstName", "lastName", "relativeRelation", "relativeName", "email", "mobileNumber",
+    "dateOfBirth", "gender", "address", "address1", "city", "state", "country", "pincode"
+  ];
+  const nestedStringFields = [
+    [body.kycDetails, ["pancardnumber", "aadhaarnumber"]],
+    [body.nomineeDetails, ["UserName", "UserNumber", "Relationship"]],
+    [body.bankDetails, ["accountholdername", "bankname", "accountnumber", "ifsccode", "upiid", "cancelledcheque"]]
+  ];
+  if (!Number.isInteger(userId) || userId < 1 ||
+    stringFields.some((field) => typeof body[field] !== "string") ||
+    nestedStringFields.some(([section, fields]) =>
+      !section || fields.some((field) => typeof section[field] !== "string")
+    )) {
+    return res.status(400).json({ message: "Complete the user details with valid text values." });
+  }
+
+  const email = body.email.trim().toLowerCase();
+  const firstName = body.firstName.trim();
+  const lastName = body.lastName.trim();
+  const mobileNumber = body.mobileNumber.trim();
+  const dateOfBirth = body.dateOfBirth.trim();
+  const gender = body.gender.trim();
+  const relativeRelation = body.relativeRelation.trim();
+  const pincode = body.pincode.trim();
+  const panNumber = body.kycDetails.pancardnumber.trim().toUpperCase();
+  const aadhaarNumber = body.kycDetails.aadhaarnumber.replace(/\s/g, "");
+  const ifscCode = body.bankDetails.ifsccode.trim().toUpperCase();
+  const maxLengthChecks = [
+    [body.relativeRelation, 20], [body.relativeName, 120], [mobileNumber, 24],
+    [body.address, 250], [body.address1, 250], [body.city, 100], [body.state, 100],
+    [body.country, 100], [pincode, 12], [panNumber, 10], [aadhaarNumber, 12],
+    [body.nomineeDetails.UserName, 120], [body.nomineeDetails.UserNumber, 24],
+    [body.nomineeDetails.Relationship, 80], [body.bankDetails.accountholdername, 120],
+    [body.bankDetails.bankname, 120], [body.bankDetails.accountnumber, 34],
+    [ifscCode, 11], [body.bankDetails.upiid, 100], [body.bankDetails.cancelledcheque, 2048]
+  ];
+  const validDate = !dateOfBirth || (
+    /^\d{4}-\d{2}-\d{2}$/.test(dateOfBirth) &&
+    !Number.isNaN(new Date(`${dateOfBirth}T00:00:00.000Z`).getTime()) &&
+    new Date(`${dateOfBirth}T00:00:00.000Z`).toISOString().slice(0, 10) === dateOfBirth
+  );
+  if (!firstName || firstName.length > 100 || !lastName || lastName.length > 100 ||
+    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 ||
+    !/^[0-9+() .-]{7,24}$/.test(mobileNumber) ||
+    !validDate || gender.length > 30 ||
+    maxLengthChecks.some(([value, maxLength]) => value.length > maxLength) ||
+    (pincode && !/^\d{6}$/.test(pincode)) ||
+    (panNumber && !/^[A-Z]{5}\d{4}[A-Z]$/.test(panNumber)) ||
+    (aadhaarNumber && !/^\d{12}$/.test(aadhaarNumber)) ||
+    (ifscCode && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifscCode))) {
+    return res.status(400).json({ message: "Enter valid email, contact, address, PAN, Aadhaar, and bank details." });
+  }
+
+  try {
+    const data = await readDashboard();
+    const user = (data?.users || []).find((item) => Number(item.id) === userId);
+    if (!user) return res.status(404).json({ message: "User not found." });
+
+    const emailInUse = (data.users || []).some((item) =>
+      Number(item.id) !== userId && String(item.email || "").trim().toLowerCase() === email
+    ) || await UserCredential.exists({ email, userId: { $ne: userId } });
+    if (emailInUse) return res.status(409).json({ message: "This email is already used by another account." });
+
+    const [credential, kycApproval] = await Promise.all([
+      UserCredential.findOne({ userId }).lean(),
+      KycApproval.findOne({ userId }).lean()
+    ]);
+    const emailChanged = String(user.email || "").trim().toLowerCase() !== email;
+    const kycChanged = String(user.kycDetails?.pancardnumber || user.kycDetails?.panNumber || "").trim().toUpperCase() !== panNumber ||
+      String(user.kycDetails?.aadhaarnumber || user.kycDetails?.aadhaarNumber || "").replace(/\s/g, "") !== aadhaarNumber;
+
+    Object.assign(user, {
+      firstName,
+      lastName,
+      fullName: `${firstName} ${lastName}`,
+      relativeRelation,
+      relativeName: body.relativeName.trim(),
+      email,
+      mobileNumber,
+      dateOfBirth,
+      gender,
+      address: body.address.trim(),
+      address1: body.address1.trim(),
+      city: body.city.trim(),
+      state: body.state.trim(),
+      country: body.country.trim(),
+      pincode,
+      kycDetails: {
+        ...(user.kycDetails || {}),
+        pancardnumber: panNumber,
+        aadhaarnumber: aadhaarNumber
+      },
+      nomineeDetails: {
+        ...(user.nomineeDetails || {}),
+        UserName: body.nomineeDetails.UserName.trim(),
+        UserNumber: body.nomineeDetails.UserNumber.trim(),
+        Relationship: body.nomineeDetails.Relationship.trim()
+      },
+      bankDetails: {
+        ...(user.bankDetails || {}),
+        accountholdername: body.bankDetails.accountholdername.trim(),
+        bankname: body.bankDetails.bankname.trim(),
+        accountnumber: body.bankDetails.accountnumber.trim(),
+        ifsccode: ifscCode,
+        upiid: body.bankDetails.upiid.trim(),
+        cancelledcheque: body.bankDetails.cancelledcheque.trim()
+      }
+    });
+
+    if (kycChanged) {
+      user.kycStatus = "Pending for Approval";
+      user.kycApproval = null;
+    }
+
+    await saveDashboard(data);
+    if (emailChanged && credential) {
+      await UserCredential.updateOne({ userId }, { $set: { email } });
+    }
+    if (kycApproval && (emailChanged || kycChanged)) {
+      await KycApproval.updateOne(
+        { userId },
+        {
+          $set: {
+            email,
+            ...(kycChanged ? { status: "Pending for Approval", approvalDetails: null } : {})
+          }
+        }
+      );
+    }
+    return res.json({ user });
+  } catch (error) {
+    console.error("Unable to update investor details:", error);
+    return res.status(500).json({ message: "Unable to update investor details." });
+  }
+});
+
 const createInvestorId = (users) => {
   const currentMax = users.reduce((max, user) => {
     const match = /^BHOOM(\d+)$/i.exec(user.investorId || "");

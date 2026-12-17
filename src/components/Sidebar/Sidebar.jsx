@@ -41,8 +41,15 @@ function Sidebar({
         aria-label="Primary navigation"
       >
         <div className="logo">
-          <img className="logo-image" src={bhoomaniLogo} alt="" />
-          <span className="logo-text">{brand}</span>
+          <button
+            className="logo-brand"
+            type="button"
+            onClick={() => onNavigate("Dashboard")}
+            aria-label={`Go to ${brand} dashboard`}
+          >
+            <img className="logo-image" src={bhoomaniLogo} alt="" />
+            <span className="logo-text">{brand}</span>
+          </button>
           {onClose && (
             <button
               className="sidebar-close"

@@ -117,6 +117,22 @@ const configuredMediaUrl = (media) => {
   return url ? apiAssetUrl(url) : '';
 };
 
+function ProjectPhoto({ image, alt }) {
+  const src = apiAssetUrl(image);
+  const [failedSrc, setFailedSrc] = useState('');
+  if (!src || failedSrc === src) return null;
+
+  return (
+    <img
+      className="project-img-photo"
+      src={src}
+      alt={alt}
+      loading="lazy"
+      onError={() => setFailedSrc(src)}
+    />
+  );
+}
+
 export default function Home() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -124,6 +140,8 @@ export default function Home() {
   const projectsViewportRef = useRef(null);
   const [projects, setProjects] = useState([]);
   const [homeMedia, setHomeMedia] = useState({});
+  const [previewHomeMedia, setPreviewHomeMedia] = useState({});
+  const [previewProjectPhotos, setPreviewProjectPhotos] = useState({});
   const [projectsLoading, setProjectsLoading] = useState(true);
   const [projectsError, setProjectsError] = useState('');
   const [isSignupStepsOpen, setIsSignupStepsOpen] = useState(false);
@@ -169,6 +187,23 @@ export default function Home() {
     };
   }, []);
 
+  useEffect(() => {
+    if (window.parent === window) return undefined;
+
+    const handlePreviewMessage = (event) => {
+      if (event.origin !== window.location.origin ||
+        event.source !== window.parent ||
+        event.data?.type !== 'home-config-preview') return;
+
+      setPreviewHomeMedia(event.data.homeMedia || {});
+      setPreviewProjectPhotos(event.data.projectPhotos || {});
+    };
+
+    window.addEventListener('message', handlePreviewMessage);
+    window.parent.postMessage({ type: 'home-config-preview-ready' }, window.location.origin);
+    return () => window.removeEventListener('message', handlePreviewMessage);
+  }, []);
+
   const moveProjects = (direction) => {
     const viewport = projectsViewportRef.current;
     const card = viewport?.querySelector('.project-card');
@@ -197,9 +232,10 @@ export default function Home() {
       video.currentTime = 0;
     });
   };
-  const heroBackground = configuredMediaUrl(homeMedia.heroBackground) || heroBgImg;
-  const ecosystemVideo = configuredMediaUrl(homeMedia.ecosystemPreviewVideo) || futureVenturesVideo;
-  const storyVideo = configuredMediaUrl(homeMedia.storyVideo);
+  const displayedHomeMedia = { ...homeMedia, ...previewHomeMedia };
+  const heroBackground = configuredMediaUrl(displayedHomeMedia.heroBackground) || heroBgImg;
+  const ecosystemVideo = configuredMediaUrl(displayedHomeMedia.ecosystemPreviewVideo) || futureVenturesVideo;
+  const storyVideo = configuredMediaUrl(displayedHomeMedia.storyVideo);
 
   return (
     <>
@@ -334,7 +370,7 @@ export default function Home() {
               >
                 <img
                   className="asset-bg"
-                  src={configuredMediaUrl(homeMedia[asset.imageKey]) || asset.image}
+                  src={configuredMediaUrl(displayedHomeMedia[asset.imageKey]) || asset.image}
                   alt={asset.alt}
                   loading="lazy"
                   decoding="async"
@@ -414,12 +450,13 @@ export default function Home() {
           <div className="projects-grid" ref={projectsViewportRef}>
             {[...projects].sort((first, second) => Number(second.id) - Number(first.id)).map((project) => {
               const category = project.category || 'Project';
-              const image = project.photos?.[0];
+              const image = previewProjectPhotos[String(project.id)] || project.photos?.[0];
+              const projectPath = `${ROUTES.PROJECTS}/${project.id ?? project._id}`;
               return (
                 <article className="project-card" key={project.id}>
                   <div className={`project-img ${projectCategoryClasses[category] || 'proj-real-estate'}`}>
                     {image ? (
-                      <img className="project-img-photo" src={apiAssetUrl(image)} alt={project.name || 'Project'} loading="lazy" />
+                      <ProjectPhoto image={image} alt={project.name || 'Project'} />
                     ) : (
                       <ProjectArtwork category={category} />
                     )}
@@ -444,6 +481,15 @@ export default function Home() {
                       Invest Now
                     </button>
                   </div>
+                  <Link
+                    className="project-card-details-link"
+                    to={projectPath}
+                    aria-label={`View details for ${project.name || 'this project'}`}
+                  >
+                    <span className="project-card-link-label">
+                      View details for {project.name || 'this project'}
+                    </span>
+                  </Link>
                 </article>
               );
             })}
@@ -586,7 +632,7 @@ export default function Home() {
       </div>
 
       {/* PRESS SECTION */}
-      <FeaturedIn homeMedia={homeMedia} />
+      <FeaturedIn homeMedia={displayedHomeMedia} />
 
       {/* CTA BANNER */}
       <div className="cta-banner">

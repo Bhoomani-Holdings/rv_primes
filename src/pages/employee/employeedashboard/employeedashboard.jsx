@@ -206,8 +206,18 @@ export default function EmployeeDashboard() {
     <div className="employee-dashboard-layout">
       <aside className={`employee-dashboard-sidebar${mobileMenuOpen ? " employee-dashboard-sidebar--open" : ""}`}>
         <div className="employee-dashboard-brand">
-          <strong>RV</strong>
-          <span>PRIME ASSETS</span>
+          <button
+            className="employee-dashboard-brand-home"
+            type="button"
+            onClick={() => {
+              setMobileMenuOpen(false);
+              navigate(ROUTES.EMPLOYEE_DASHBOARD);
+            }}
+            aria-label="Go to employee dashboard"
+          >
+            <strong>RV</strong>
+            <span>PRIME ASSETS</span>
+          </button>
           <button type="button" aria-label="Close menu" onClick={() => setMobileMenuOpen(false)}>
             <FiX aria-hidden="true" />
           </button>
