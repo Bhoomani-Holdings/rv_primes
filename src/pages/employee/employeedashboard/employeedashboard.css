@@ -40,7 +40,24 @@
   letter-spacing: .04em;
 }
 
-.employee-dashboard-brand button {
+.employee-dashboard-brand-home {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+}
+
+.employee-dashboard-brand-home:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 4px;
+}
+
+.employee-dashboard-brand > button:last-child {
   display: none;
 }
 
@@ -516,7 +533,7 @@
   .employee-dashboard-sidebar--open { transform: translateX(0); }
 
   .employee-dashboard-brand { height: 68px; flex-basis: 68px; padding: 0 20px; }
-  .employee-dashboard-brand button {
+  .employee-dashboard-brand > button:last-child {
     display: grid;
     width: 36px;
     height: 36px;

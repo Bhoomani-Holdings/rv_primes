@@ -14,6 +14,25 @@
   gap: 10px;
 }
 
+.logo-brand {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+
+.logo-brand:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 4px;
+}
+
 .logo-image {
   width: 40px;
   height: 40px;

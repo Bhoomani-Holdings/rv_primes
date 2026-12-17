@@ -225,7 +225,7 @@ function AdminDashboard({ initialPage = "Dashboard" }) {
         ) : activePage === "Employee Details" ? (
           <EmployeesPage mode="detail" employeeId={employeeId} />
         ) : activePage === "User Details" ? (
-          <UserDetailsPage userId={userId} />
+          <UserDetailsPage userId={userId} canEditUser />
         ) : activePage === "KYC Approvals" ? (
           <KycReviewPage />
         ) : activePage === "KYC Investor Details" ? (

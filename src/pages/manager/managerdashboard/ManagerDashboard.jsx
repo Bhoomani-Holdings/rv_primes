@@ -144,7 +144,7 @@ export default function ManagerDashboard() {
           <div className="manager-message manager-error" role="alert"><p>{error}</p><button onClick={loadData}>Try again</button></div>
         ) : section === "projects" ? <ProjectsPage mode={projectMode} basePath="/manager/projects" projectId={projectId} onProjectCreated={loadData} onProjectUpdated={loadData} /> :
           section === "employees" ? <EmployeesPage mode={employeeMode} basePath="/manager/employees" employeeId={employeeId} /> :
-          section === "users" ? isAddUser ? <AddCustomerPage basePath="/manager/users" kycBasePath="/manager/kyc-approvals" staffRole="manager" entityLabel="User" /> : userId ? <UserDetailsPage userId={userId} basePath="/manager/users" /> : <UsersPage basePath="/manager/users" /> :
+          section === "users" ? isAddUser ? <AddCustomerPage basePath="/manager/users" kycBasePath="/manager/kyc-approvals" staffRole="manager" entityLabel="User" /> : userId ? <UserDetailsPage userId={userId} basePath="/manager/users" canEditUser /> : <UsersPage basePath="/manager/users" /> :
           section === "kyc-approvals" ? kycUserId ? <KycInvestorDetailsPage userId={kycUserId} basePath="/manager/kyc-approvals" /> : <KycReviewPage basePath="/manager/kyc-approvals" /> :
           section === "bank-approvals" ? <BankApprovals staffRole="manager" /> :
           section === "careers" ? careerId ? <CareerApplicantsPage careerId={careerId} basePath="/manager/careers" /> : <CareersPage basePath="/manager/careers" /> :
