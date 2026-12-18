@@ -1,6 +1,7 @@
 /* BasicInfo.module.css */
 
 .basicContainer {
+    position: relative;
     max-width: 1100px;
     width: 95%;
     margin: 40px auto;
@@ -9,6 +10,32 @@
     border-radius: 18px;
     box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
     box-sizing: border-box;
+}
+
+.existingUsersLink {
+    position: absolute;
+    top: 24px;
+    right: 35px;
+    min-height: 36px;
+    padding: 7px 16px;
+    border: 1px solid #0d347c;
+    border-radius: 20px;
+    background: #fff;
+    color: #0d347c;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.existingUsersLink:hover {
+    background: #0d347c;
+    color: #fff;
+}
+
+.existingUsersLink:focus-visible {
+    outline: 2px solid #0d347c;
+    outline-offset: 3px;
 }
 
 .basicTitle {
@@ -240,6 +267,11 @@
         padding: 25px;
     }
 
+    .existingUsersLink {
+        top: 16px;
+        right: 25px;
+    }
+
     .basicTitle {
         font-size: 28px;
     }
@@ -288,8 +320,13 @@
     .basicContainer {
         width: 100%;
         margin: 15px;
-        padding: 18px;
+        padding: 64px 18px 18px;
         border-radius: 12px;
+    }
+
+    .existingUsersLink {
+        top: 14px;
+        right: 18px;
     }
 
     .basicTitle {

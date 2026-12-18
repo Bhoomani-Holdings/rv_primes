@@ -1777,7 +1777,9 @@ app.post("/api/admin/investors/:userId/process-payment", requireStaff("admin", "
 
     const totalUnits = Number(project.totalUnits);
     const soldUnits = Number(project.soldUnits || 0);
-    const pricePerUnit = totalUnits > 0 ? Number(project.currentValue) / totalUnits : NaN;
+    const pricePerUnit = Number(project.pricePerUnit) > 0
+      ? Number(project.pricePerUnit)
+      : totalUnits > 0 ? Number(project.currentValue) / totalUnits : NaN;
     const expectedAmount = Math.round(pricePerUnit * units);
     if (!Number.isFinite(pricePerUnit) || pricePerUnit <= 0 ||
       units > totalUnits - soldUnits || Math.abs(expectedAmount - investedAmount) > 1) {
@@ -1808,6 +1810,7 @@ app.post("/api/admin/investors/:userId/process-payment", requireStaff("admin", "
     });
 
     project.soldUnits = soldUnits + units;
+    project.availableUnits = Math.max(0, totalUnits - project.soldUnits);
     await saveDashboard(data);
     return res.status(201).json({
       success: true,
@@ -1868,7 +1871,9 @@ app.post("/api/investor/process-payment", requireInvestor, async (req, res) => {
 
     const totalUnits = Number(project.totalUnits);
     const soldUnits = Number(project.soldUnits || 0);
-    const pricePerUnit = totalUnits > 0 ? Number(project.currentValue) / totalUnits : NaN;
+    const pricePerUnit = Number(project.pricePerUnit) > 0
+      ? Number(project.pricePerUnit)
+      : totalUnits > 0 ? Number(project.currentValue) / totalUnits : NaN;
     const expectedAmount = Math.round(pricePerUnit * units);
     if (!Number.isFinite(pricePerUnit) || pricePerUnit <= 0 ||
       units > totalUnits - soldUnits || Math.abs(expectedAmount - investedAmount) > 1) {
@@ -1901,6 +1906,7 @@ app.post("/api/investor/process-payment", requireInvestor, async (req, res) => {
     });
 
     project.soldUnits = soldUnits + units;
+    project.availableUnits = Math.max(0, totalUnits - project.soldUnits);
     await saveDashboard(data);
     return res.status(201).json({
       success: true,
@@ -2491,10 +2497,60 @@ app.patch("/api/admin/projects/:id/cover", requireStaff("admin"), parseAdminProj
   }
 });
 
+const isValidProjectConfiguration = (configuration) => {
+  if (configuration === undefined) return true;
+  if (!configuration || typeof configuration !== "object" || Array.isArray(configuration)) return false;
+
+  const { meta, project, financials, landDetails, tenureAndExit, location, mediaGallery, documentsVault } = configuration;
+  return Boolean(
+    meta && typeof meta === "object" && !Array.isArray(meta) &&
+    project && typeof project === "object" && !Array.isArray(project) &&
+    financials && typeof financials === "object" && !Array.isArray(financials) &&
+    (landDetails === null || (landDetails && typeof landDetails === "object" && !Array.isArray(landDetails))) &&
+    tenureAndExit && typeof tenureAndExit === "object" && !Array.isArray(tenureAndExit) &&
+    location && typeof location === "object" && !Array.isArray(location) &&
+    Array.isArray(location.nearbyLandmarks) &&
+    Array.isArray(mediaGallery) &&
+    Array.isArray(documentsVault)
+  );
+};
+
+const projectDeedFields = [
+  "surveyNumbers",
+  "mandal",
+  "subRegistrarOffice",
+  "boundaryNorth",
+  "boundarySouth",
+  "boundaryEast",
+  "boundaryWest",
+  "linkDocNumber",
+  "linkDocDate",
+  "khataPassbookNo",
+  "ecNumber",
+  "ecPeriod",
+  "boardResolutionDate",
+  "locationSketchRef",
+  "cooperationDays"
+];
+
+const hasInvalidProjectDeedFields = (body) => projectDeedFields.some((field) =>
+  body[field] !== undefined && typeof body[field] !== "string"
+);
+
+const getProjectDeedDetails = (body, existing = {}) => Object.fromEntries(
+  projectDeedFields.map((field) => [
+    field,
+    body[field] === undefined ? existing[field] || "" : body[field].trim()
+  ])
+);
+
 app.patch("/api/projects/:id", parseProjectUpload, async (req, res) => {
   try {
     let body = req.body || {};
     const replacementIndicesValue = body.photoReplacementIndices;
+    const appendPhotoCountValue = body.photoAppendCount;
+    const photoRemoveIndicesValue = body.photoRemoveIndices;
+    const videoRemoveIndicesValue = body.videoRemoveIndices;
     if (typeof body.project === "string") {
       try {
         body = JSON.parse(body.project);
@@ -2504,7 +2560,13 @@ app.patch("/api/projects/:id", parseProjectUpload, async (req, res) => {
       }
     }
 
-    const replacementPhotos = req.files?.photos || [];
+    const uploadedPhotos = req.files?.photos || [];
+    const appendPhotoCount = appendPhotoCountValue === undefined ? 0 : Number(appendPhotoCountValue);
+    if (!Number.isInteger(appendPhotoCount) || appendPhotoCount < 0 || appendPhotoCount > uploadedPhotos.length) {
+      removeUploadedFiles(req.files);
+      return res.status(400).json({ message: "Select valid photos to add to the project." });
+    }
+    const replacementPhotoCount = uploadedPhotos.length - appendPhotoCount;
     const uploadedVideos = req.files?.videos || [];
     const uploadedProjectDocument = req.files?.projectDocument?.[0] || null;
     if (uploadedProjectDocument && uploadedProjectDocument.size > maxProjectDocumentSize) {
@@ -2519,6 +2581,8 @@ app.patch("/api/projects/:id", parseProjectUpload, async (req, res) => {
     }
 
     const project = data.projects[projectIndex];
+    const currentPhotos = Array.isArray(project.photos) ? project.photos : [];
+    const currentVideos = Array.isArray(project.videos) ? project.videos : [];
     if (Object.keys(body).length === 0) {
       removeUploadedFiles(req.files);
       return res.status(400).json({ message: "No project fields to update" });
@@ -2528,6 +2592,11 @@ app.patch("/api/projects/:id", parseProjectUpload, async (req, res) => {
     const soldUnits = Number(body.soldUnits ?? project.soldUnits);
     const initialValue = Number(body.initialValue ?? project.initialValue);
     const currentValue = Number(body.currentValue ?? project.currentValue);
+    const pricePerUnit = body.pricePerUnit === undefined
+      ? Number(project.pricePerUnit) > 0
+        ? Number(project.pricePerUnit)
+        : currentValue / totalUnits
+      : Number(body.pricePerUnit);
     const expectedROI = body.expectedROI === undefined
       ? project.expectedROI ?? null
       : body.expectedROI === "" || body.expectedROI === null ? null : Number(body.expectedROI);
@@ -2551,8 +2620,9 @@ app.patch("/api/projects/:id", parseProjectUpload, async (req, res) => {
     const city = body.city ?? project.city ?? project.location ?? "";
     const pincode = body.pincode ?? project.pincode ?? "";
     const description = body.description ?? project.description ?? "";
-    const landAreaUnits = ["Sq. Ft.", "Sq. Yards", "Acres", "Sq. Meters"];
+    const landAreaUnits = ["Sq. Ft.", "Sq. Yards", "Acres", "Sq. Meters", "Guntas"];
     const categories = ["Real Estate", "Energy", "Farmland", "Commercial"];
+    const statuses = ["Active", "Inactive", "Draft", "Upcoming", "Fully Funded"];
 
     if (typeof name !== "string" || !name.trim() ||
       !["Leasing", "Ownership"].includes(projectType) ||
@@ -2560,23 +2630,26 @@ app.patch("/api/projects/:id", parseProjectUpload, async (req, res) => {
       !Number.isInteger(soldUnits) || soldUnits < 0 || soldUnits > totalUnits ||
       !Number.isFinite(initialValue) || initialValue < 0 ||
       !Number.isFinite(currentValue) || currentValue < 0 ||
+      !Number.isFinite(pricePerUnit) || pricePerUnit < 0 ||
       (expectedROI !== null && (!Number.isFinite(expectedROI) || expectedROI < 0)) ||
       (tenure !== null && (!Number.isFinite(tenure) || tenure < 0)) ||
       (category !== "" && !categories.includes(category)) ||
-      !Number.isFinite(totalLandArea) || totalLandArea <= 0 ||
+      !Number.isFinite(totalLandArea) || (projectType === "Ownership" ? totalLandArea <= 0 : totalLandArea < 0) ||
       !landAreaUnits.includes(landAreaUnit) ||
+      !isValidProjectConfiguration(body.configuration) ||
+      hasInvalidProjectDeedFields(body) ||
       (latitudeValue !== null && (!Number.isFinite(latitudeValue) || latitudeValue < -90 || latitudeValue > 90)) ||
       (longitudeValue !== null && (!Number.isFinite(longitudeValue) || longitudeValue < -180 || longitudeValue > 180)) ||
       typeof address !== "string" || typeof street !== "string" || typeof city !== "string" ||
       typeof description !== "string" ||
       (pincode !== "" && (typeof pincode !== "string" || !/^[1-9][0-9]{5}$/.test(pincode))) ||
-      !["Active", "Inactive"].includes(status)) {
+      !statuses.includes(status)) {
       removeUploadedFiles(req.files);
       return res.status(400).json({ message: "Enter valid project details" });
     }
 
     let photoReplacementIndices = [];
-    if (replacementPhotos.length > 0) {
+    if (replacementPhotoCount > 0) {
       try {
         photoReplacementIndices = JSON.parse(replacementIndicesValue || "[]");
       } catch {
@@ -2584,9 +2657,8 @@ app.patch("/api/projects/:id", parseProjectUpload, async (req, res) => {
         return res.status(400).json({ message: "Select a valid project image to replace." });
       }
 
-      const currentPhotos = Array.isArray(project.photos) ? project.photos : [];
       const indicesAreValid = Array.isArray(photoReplacementIndices) &&
-        photoReplacementIndices.length === replacementPhotos.length &&
+        photoReplacementIndices.length === replacementPhotoCount &&
         new Set(photoReplacementIndices).size === photoReplacementIndices.length &&
         photoReplacementIndices.every((index) =>
           Number.isInteger(index) && index >= 0 && index < currentPhotos.length
@@ -2595,10 +2667,38 @@ app.patch("/api/projects/:id", parseProjectUpload, async (req, res) => {
         removeUploadedFiles(req.files);
         return res.status(400).json({ message: "Select a valid project image to replace." });
       }
-      if (replacementPhotos.some((file) => file.size > maxImageSize)) {
-        removeUploadedFiles(req.files);
-        return res.status(400).json({ message: "Image size must be less than 5 MB." });
+    } else if (replacementIndicesValue !== undefined && replacementIndicesValue !== "[]") {
+      removeUploadedFiles(req.files);
+      return res.status(400).json({ message: "Select a valid project image to replace." });
+    }
+
+    const parseIndexList = (value) => {
+      if (value === undefined) return [];
+      if (Array.isArray(value)) return value;
+      try {
+        const parsed = JSON.parse(value);
+        return Array.isArray(parsed) ? parsed : null;
+      } catch {
+        return null;
       }
+    };
+    const photoRemoveIndices = parseIndexList(photoRemoveIndicesValue);
+    const videoRemoveIndices = parseIndexList(videoRemoveIndicesValue);
+    const validIndices = (indices, length) => indices !== null &&
+      new Set(indices).size === indices.length &&
+      indices.every((index) => Number.isInteger(index) && index >= 0 && index < length);
+    if (!validIndices(photoRemoveIndices, currentPhotos.length) ||
+      photoRemoveIndices.some((index) => photoReplacementIndices.includes(index))) {
+      removeUploadedFiles(req.files);
+      return res.status(400).json({ message: "Select valid project photos to remove." });
+    }
+    if (!validIndices(videoRemoveIndices, currentVideos.length)) {
+      removeUploadedFiles(req.files);
+      return res.status(400).json({ message: "Select valid project videos to remove." });
+    }
+    if (uploadedPhotos.some((file) => file.size > maxImageSize)) {
+      removeUploadedFiles(req.files);
+      return res.status(400).json({ message: "Image size must be less than 5 MB." });
     }
 
     data.stats.totalUnits += totalUnits - Number(project.totalUnits || 0);
@@ -2615,10 +2715,10 @@ app.patch("/api/projects/:id", parseProjectUpload, async (req, res) => {
       currentValue,
       expectedROI,
       tenure,
-      pricePerUnit: currentValue / totalUnits,
+      pricePerUnit,
       totalLandArea,
       landAreaUnit,
-      unitsPerArea: totalUnits / totalLandArea,
+      unitsPerArea: totalLandArea > 0 ? totalUnits / totalLandArea : null,
       status,
       latitude: latitudeValue,
       longitude: longitudeValue,
@@ -2626,18 +2726,27 @@ app.patch("/api/projects/:id", parseProjectUpload, async (req, res) => {
       street: street.trim(),
       city: city.trim(),
       location: city.trim(),
-      pincode
+      pincode,
+      ...getProjectDeedDetails(body, project)
     };
+    if (body.configuration !== undefined) nextProject.configuration = body.configuration;
 
-    if (replacementPhotos.length > 0) {
-      nextProject.photos = Array.isArray(project.photos) ? [...project.photos] : [];
-      photoReplacementIndices.forEach((index, replacementIndex) => {
-        nextProject.photos[index] = `/uploads/${replacementPhotos[replacementIndex].filename}`;
+    if (uploadedPhotos.length > 0 || photoRemoveIndices.length > 0) {
+      const replacementFilesByIndex = new Map(photoReplacementIndices.map((index, replacementIndex) =>
+        [index, uploadedPhotos[replacementIndex]]
+      ));
+      const removedPhotoIndexes = new Set(photoRemoveIndices);
+      nextProject.photos = currentPhotos.flatMap((photo, index) => {
+        if (removedPhotoIndexes.has(index)) return [];
+        const replacementFile = replacementFilesByIndex.get(index);
+        return [replacementFile ? `/uploads/${replacementFile.filename}` : photo];
       });
+      nextProject.photos.push(...uploadedPhotos.slice(replacementPhotoCount).map((file) => `/uploads/${file.filename}`));
     }
-    if (uploadedVideos.length > 0) {
+    if (uploadedVideos.length > 0 || videoRemoveIndices.length > 0) {
+      const removedVideoIndexes = new Set(videoRemoveIndices);
       nextProject.videos = [
-        ...(Array.isArray(project.videos) ? project.videos : []),
+        ...currentVideos.filter((_, index) => !removedVideoIndexes.has(index)),
         ...uploadedVideos.map((file) => `/uploads/${file.filename}`)
       ];
     }
@@ -2692,6 +2801,7 @@ app.post("/api/projects", requireStaff("admin", "manager"), parseProjectUpload, 
     totalLandArea,
     landAreaUnit,
     status = "Active",
+    configuration,
     latitude,
     longitude,
     address = "",
@@ -2703,13 +2813,17 @@ app.post("/api/projects", requireStaff("admin", "manager"), parseProjectUpload, 
   const sold = Number(soldUnits);
   const initialValueNumber = Number(initialValue);
   const currentValueNumber = Number(currentValue);
+  const pricePerUnitNumber = projectDetails.pricePerUnit === undefined
+    ? currentValueNumber / total
+    : Number(projectDetails.pricePerUnit);
   const expectedROINumber = expectedROI == null || expectedROI === "" ? null : Number(expectedROI);
   const tenureNumber = tenure == null || tenure === "" ? null : Number(tenure);
   const landArea = Number(totalLandArea);
   const latitudeValue = latitude == null || latitude === "" ? null : Number(latitude);
   const longitudeValue = longitude == null || longitude === "" ? null : Number(longitude);
-  const landAreaUnits = ["Sq. Ft.", "Sq. Yards", "Acres", "Sq. Meters"];
+  const landAreaUnits = ["Sq. Ft.", "Sq. Yards", "Acres", "Sq. Meters", "Guntas"];
   const categories = ["Real Estate", "Energy", "Farmland", "Commercial"];
+  const statuses = ["Active", "Inactive", "Draft", "Upcoming", "Fully Funded"];
   const uploadedPhotos = req.files?.photos || [];
   const uploadedVideos = req.files?.videos || [];
   const uploadedProjectDocument = req.files?.projectDocument?.[0] || null;
@@ -2732,17 +2846,20 @@ app.post("/api/projects", requireStaff("admin", "manager"), parseProjectUpload, 
     !Number.isInteger(sold) || sold < 0 || sold > total ||
     !Number.isFinite(initialValueNumber) || initialValueNumber < 0 ||
     !Number.isFinite(currentValueNumber) || currentValueNumber < 0 ||
+    !Number.isFinite(pricePerUnitNumber) || pricePerUnitNumber < 0 ||
     (expectedROINumber !== null && (!Number.isFinite(expectedROINumber) || expectedROINumber < 0)) ||
     (tenureNumber !== null && (!Number.isFinite(tenureNumber) || tenureNumber < 0)) ||
-    !Number.isFinite(landArea) || landArea <= 0 ||
+    !Number.isFinite(landArea) || (projectType === "Ownership" ? landArea <= 0 : landArea < 0) ||
     !landAreaUnits.includes(landAreaUnit) ||
+    !isValidProjectConfiguration(configuration) ||
+    hasInvalidProjectDeedFields(projectDetails) ||
     (latitudeValue !== null && (!Number.isFinite(latitudeValue) || latitudeValue < -90 || latitudeValue > 90)) ||
     (longitudeValue !== null && (!Number.isFinite(longitudeValue) || longitudeValue < -180 || longitudeValue > 180)) ||
     typeof address !== "string" ||
     typeof street !== "string" ||
     typeof city !== "string" ||
     (pincode !== "" && (typeof pincode !== "string" || !/^[1-9][0-9]{5}$/.test(pincode))) ||
-    !["Active", "Inactive"].includes(status)) {
+    !statuses.includes(status)) {
     removeUploadedFiles(req.files);
     return res.status(400).json({ message: "Enter valid project details" });
   }
@@ -2763,10 +2880,10 @@ app.post("/api/projects", requireStaff("admin", "manager"), parseProjectUpload, 
       currentValue: currentValueNumber,
       expectedROI: expectedROINumber,
       tenure: tenureNumber,
-      pricePerUnit: currentValueNumber / total,
+      pricePerUnit: pricePerUnitNumber,
       totalLandArea: landArea,
       landAreaUnit,
-      unitsPerArea: total / landArea,
+      unitsPerArea: landArea > 0 ? total / landArea : null,
       status,
       latitude: latitudeValue,
       longitude: longitudeValue,
@@ -2774,8 +2891,10 @@ app.post("/api/projects", requireStaff("admin", "manager"), parseProjectUpload, 
       street: street.trim(),
       city: city.trim(),
       pincode,
+      ...getProjectDeedDetails(projectDetails),
       photos: uploadedPhotos.map((file) => `/uploads/${file.filename}`),
       videos: uploadedVideos.map((file) => `/uploads/${file.filename}`),
+      ...(configuration !== undefined ? { configuration } : {}),
       ...(uploadedProjectDocument ? { projectDocument: `/uploads/${uploadedProjectDocument.filename}`, projectDocumentName: uploadedProjectDocument.originalname } : {})
     };
 
