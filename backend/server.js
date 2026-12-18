@@ -1808,6 +1808,7 @@ app.post("/api/admin/investors/:userId/process-payment", requireStaff("admin", "
     });
 
     project.soldUnits = soldUnits + units;
+    project.availableUnits = Math.max(0, totalUnits - project.soldUnits);
     await saveDashboard(data);
     return res.status(201).json({
       success: true,
@@ -1901,6 +1902,7 @@ app.post("/api/investor/process-payment", requireInvestor, async (req, res) => {
     });
 
     project.soldUnits = soldUnits + units;
+    project.availableUnits = Math.max(0, totalUnits - project.soldUnits);
     await saveDashboard(data);
     return res.status(201).json({
       success: true,
