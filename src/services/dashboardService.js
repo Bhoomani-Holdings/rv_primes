@@ -174,16 +174,20 @@ export const createProject = async ({ project, photos, videos, projectDocument }
   return result;
 };
 
-export const updateProject = async (projectId, updates, photoReplacements = [], videos = [], projectDocument = null, deleteProjectDocument = false) => {
+export const updateProject = async (projectId, updates, photoReplacements = [], videos = [], projectDocument = null, deleteProjectDocument = false, appendedPhotos = [], photoRemovals = [], videoRemovals = []) => {
   const headers = {};
   let body = JSON.stringify(updates);
-  if (photoReplacements.length > 0 || videos.length > 0 || projectDocument || deleteProjectDocument) {
+  if (photoReplacements.length > 0 || appendedPhotos.length > 0 || videos.length > 0 || photoRemovals.length > 0 || videoRemovals.length > 0 || projectDocument || deleteProjectDocument) {
     body = new FormData();
     body.append("project", JSON.stringify(updates));
     if (photoReplacements.length > 0) {
       body.append("photoReplacementIndices", JSON.stringify(photoReplacements.map(({ index }) => index)));
     }
+    if (photoRemovals.length > 0) body.append("photoRemoveIndices", JSON.stringify(photoRemovals));
+    if (videoRemovals.length > 0) body.append("videoRemoveIndices", JSON.stringify(videoRemovals));
+    if (appendedPhotos.length > 0) body.append("photoAppendCount", String(appendedPhotos.length));
     photoReplacements.forEach(({ file }) => body.append("photos", file));
+    appendedPhotos.forEach((photo) => body.append("photos", photo));
     videos.forEach((video) => body.append("videos", video));
     if (projectDocument) body.append("projectDocument", projectDocument);
     if (deleteProjectDocument) body.append("deleteProjectDocument", "true");

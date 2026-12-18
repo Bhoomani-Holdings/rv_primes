@@ -73,6 +73,16 @@ html:has(.login-layout) {
   padding-right: 48px;
 }
 
+.login-password-field input::-ms-reveal,
+.login-password-field input::-ms-clear {
+  display: none;
+}
+
+.login-password-field input::-webkit-credentials-auto-fill-button {
+  visibility: hidden;
+  pointer-events: none;
+}
+
 .login-form .login-password-toggle {
   position: absolute;
   top: 0;
