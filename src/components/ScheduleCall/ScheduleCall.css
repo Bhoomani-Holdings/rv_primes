@@ -1,0 +1,12 @@
+.schedule-backdrop{position:fixed;inset:0;z-index:2000;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(7,19,39,.7)}
+.schedule-dialog{position:relative;width:100%;max-width:420px;max-height:calc(100dvh - 32px);overflow-y:auto;background:#fff;color:#071327;border-radius:12px;padding:28px 24px}
+.schedule-dialog h2{margin:0 0 18px;font-family:Georgia,serif}
+.schedule-dialog label{display:flex;flex-direction:column;gap:6px;margin-bottom:14px;font-size:14px;min-width:0}
+.schedule-dialog input{width:100%;box-sizing:border-box;padding:11px;border:1px solid #ccc;border-radius:6px;font-size:16px}
+.schedule-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.schedule-close{position:absolute;top:10px;right:14px;border:0;background:none;font-size:28px;cursor:pointer}
+.schedule-submit,.schedule-call{display:block;width:100%;box-sizing:border-box;padding:13px;border-radius:6px;text-align:center;font-weight:700;font-size:15px}
+.schedule-submit{border:0;background:#071327;color:#d6b253;cursor:pointer}
+.schedule-call{margin-top:10px;border:2px solid #071327;color:#071327;text-decoration:none}
+.schedule-error{color:#b00020;font-size:14px;margin:0 0 10px}
+@media (max-width:420px){.schedule-row{grid-template-columns:1fr}}

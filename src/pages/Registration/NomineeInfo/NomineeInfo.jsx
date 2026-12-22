@@ -10,15 +10,17 @@ import { Select } from "../../../components/forms/Select/Select"
 import { saveNomineeInfo } from '../../../store/slices/RegistartionSlice.js'
 import { updateUserNomineeDetails } from '../../../services/userService.js'
 
-function NomineeInfo({ investorMode = false, onCancel, onInvestorNomineeSubmitted }) {
+function NomineeInfo({ investorMode = false, onCancel, onInvestorNomineeSubmitted, staffCustomerEmail = "", onStaffNomineeSubmitted }) {
+    const staffMode = Boolean(staffCustomerEmail)
 
     const navigate = useNavigate()
     const dispatch = useDispatch()
 
     // Redux saved data
-    const savedData = useSelector(
+    const registrationNomineeInfo = useSelector(
         state => state.registration?.nomineeInfo || {}
     )
+    const savedData = staffMode ? {} : registrationNomineeInfo
     const [isSubmitting, setIsSubmitting] = useState(false)
     const [submitError, setSubmitError] = useState("")
 
@@ -49,7 +51,7 @@ function NomineeInfo({ investorMode = false, onCancel, onInvestorNomineeSubmitte
 
     // Previous
     const handlePrev = () => {
-        if (investorMode) {
+        if (investorMode || staffMode) {
             onCancel?.()
             return
         }
@@ -69,6 +71,20 @@ function NomineeInfo({ investorMode = false, onCancel, onInvestorNomineeSubmitte
 
         if (!isFormvalid) {
             setFormData(updatedFormData)
+            return
+        }
+
+        if (staffMode) {
+            try {
+                setIsSubmitting(true)
+                setSubmitError("")
+                const updatedCustomer = await updateUserNomineeDetails(staffCustomerEmail, dataObj)
+                onStaffNomineeSubmitted?.(updatedCustomer)
+            } catch (error) {
+                setSubmitError(error.message || "Unable to save nominee details")
+            } finally {
+                setIsSubmitting(false)
+            }
             return
         }
 
@@ -158,7 +174,7 @@ function NomineeInfo({ investorMode = false, onCancel, onInvestorNomineeSubmitte
                     type="button"
                     onClick={handlePrev}
                 >
-                    {investorMode ? "Back" : "Previous"}
+                    {staffMode ? "Back to KYC documents" : investorMode ? "Back" : "Previous"}
                 </button>
 
                 <button
@@ -166,7 +182,7 @@ function NomineeInfo({ investorMode = false, onCancel, onInvestorNomineeSubmitte
                     className={styles.nextBtn}
                     disabled={isSubmitting}
                 >
-                    {isSubmitting ? "Saving..." : investorMode ? "Submit nominee details" : "Next"}
+                    {isSubmitting ? "Saving..." : staffMode ? "Save & continue to payment" : investorMode ? "Submit nominee details" : "Next"}
                 </button>
 
             </div>

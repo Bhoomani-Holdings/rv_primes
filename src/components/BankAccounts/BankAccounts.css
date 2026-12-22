@@ -21,7 +21,7 @@
 .bank-accounts__head p, .bank-accounts__empty, .bank-accounts__note { color: #71809a; }
 .bank-accounts__form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0; }
 .bank-accounts__scroll { overflow-x: auto; }
-.bank-accounts__table { width: 100%; min-width: 600px; border-collapse: collapse; table-layout: fixed; }
+.bank-accounts__table { width: 100%; min-width: 1100px; border-collapse: collapse; }
 .bank-accounts__table th, .bank-accounts__table td { padding: 9px 10px; border: 1px solid #cfd8e6; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
 .bank-accounts__table thead th { background: #e8f0ff; }
 .bank-accounts__table tbody th { background: #f6f8fc; }
@@ -62,3 +62,5 @@
 }
 
 .bank-accounts__primary { border-color: #155ac7; color: #155ac7; font-weight: 600; }
+.bank-accounts__table td { min-width: 110px; }
+.bank-accounts__table tbody th { white-space: nowrap; }

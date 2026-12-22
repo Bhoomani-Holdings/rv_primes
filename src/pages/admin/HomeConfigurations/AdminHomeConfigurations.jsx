@@ -8,7 +8,6 @@ import {
   saveHomeMediaSlot,
   saveProjectCover,
 } from "../../../services/homeMediaService";
-import SiteStatistics from "../SiteStatistics/SiteStatistics";
 import "./AdminHomeConfigurations.css";
 
 const mediaUrl = (media) => {
@@ -223,7 +222,6 @@ export default function AdminHomeConfigurations({ accessToken }) {
   const [mediaError, setMediaError] = useState("");
   const [projectsError, setProjectsError] = useState("");
   const [previewVersion, setPreviewVersion] = useState(0);
-  const [siteStatsOpen, setSiteStatsOpen] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -266,35 +264,8 @@ export default function AdminHomeConfigurations({ accessToken }) {
         <div>
           <p className="home-configurations-eyebrow">Website content</p>
           <h1>Home Configurations</h1>
-          <p>Update homepage images, videos, and the Why Choose Us statistics, then preview the live page.</p>
+          <p>Update homepage images and videos, then preview the live page.</p>
         </div>
-      </div>
-
-      {/* Site Statistics — collapsible panel */}
-      <div className={`home-config-accordion${siteStatsOpen ? " is-open" : ""}`}>
-        <button
-          type="button"
-          className="home-config-accordion-trigger"
-          aria-expanded={siteStatsOpen}
-          onClick={() => setSiteStatsOpen((open) => !open)}
-        >
-          <div className="home-config-accordion-copy">
-            <span className="home-configurations-eyebrow">Automation</span>
-            <h2>Site Statistics</h2>
-            <p>
-              Years of Excellence, Assets Managed, Satisfied Investors, and Active Projects shown on the homepage.
-              Turn automation on so numbers update from live data, or set them manually.
-            </p>
-          </div>
-          <span className="home-config-accordion-chevron" aria-hidden="true">
-            {siteStatsOpen ? "▾" : "▸"}
-          </span>
-        </button>
-        {siteStatsOpen && (
-          <div className="home-config-accordion-body">
-            <SiteStatistics accessToken={accessToken} />
-          </div>
-        )}
       </div>
 
       <div className="home-configurations-preview">

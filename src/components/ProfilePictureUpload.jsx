@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { uploadEmployeeProfilePicture } from "../services/employeeService";
 import { apiAssetUrl } from "../config/api";
+import getInitials from "../utils/getInitials";
 import "./ProfilePictureUpload.css";
 
 const CROP_SIZE = 280;
@@ -9,7 +10,7 @@ const CROP_SIZE = 280;
 const getBaseScale = (image) => Math.max(CROP_SIZE / image.naturalWidth, CROP_SIZE / image.naturalHeight);
 const clampOffset = (offset, imageSize, scale) => Math.min(0, Math.max(CROP_SIZE - imageSize * scale, offset));
 
-export default function ProfilePictureUpload({ employee, onUploaded }) {
+export default function ProfilePictureUpload({ employee, onUploaded, upload = (file) => uploadEmployeeProfilePicture(employee.id, file) }) {
   const inputRef = useRef(null);
   const dragRef = useRef(null);
   const [crop, setCrop] = useState(null);
@@ -99,7 +100,7 @@ export default function ProfilePictureUpload({ employee, onUploaded }) {
       context.drawImage(crop.image, sourceX, sourceY, sourceSize, sourceSize, 0, 0, 512, 512);
       const blob = await new Promise((resolve, reject) => canvas.toBlob((result) => result ? resolve(result) : reject(new Error("Unable to prepare the cropped picture.")), "image/jpeg", 0.9));
       const file = new File([blob], "profile-picture.jpg", { type: "image/jpeg" });
-      const updated = await uploadEmployeeProfilePicture(employee.id, file);
+      const updated = await upload(file);
       onUploaded(updated.profilePicture);
       URL.revokeObjectURL(crop.url);
       setCrop(null);
@@ -117,7 +118,7 @@ export default function ProfilePictureUpload({ employee, onUploaded }) {
       <div className="profile-picture-frame">
         {employee.profilePicture ? (
           <img src={apiAssetUrl(employee.profilePicture)} alt={`${employee.fullName}'s profile`} />
-        ) : <span aria-hidden="true">{employee.fullName?.trim()?.[0]?.toUpperCase() || "?"}</span>}
+        ) : <span aria-hidden="true">{getInitials(employee.fullName)}</span>}
       </div>
       <div className="profile-picture-actions">
         <button type="button" onClick={() => inputRef.current?.click()} disabled={saving}>
