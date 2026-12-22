@@ -1,9 +1,8 @@
 import { useEffect, useState } from "react";
 import { Navigate } from "react-router-dom";
-import { FiClock, FiMail, FiRefreshCw, FiSend } from "react-icons/fi";
+import { FiClock, FiMail, FiRefreshCw } from "react-icons/fi";
 import { ROUTES } from "../../../routes/routesPath";
-import { apiAssetUrl } from "../../../config/api";
-import { getStaffSupportRequests, sendStaffSupportMessage, updateStaffSupportStatus } from "../../../services/staffSupportService";
+import { getStaffSupportRequests } from "../../../services/staffSupportService";
 import "./InvestorSupportRequests.css";
 
 const readStoredSession = (key) => {
@@ -29,9 +28,6 @@ export default function InvestorSupportRequests({ staffRole }) {
   const loading = Boolean(session?.accessToken && requests === null);
   const [error, setError] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
-  const [replies, setReplies] = useState({});
-  const [replyFiles, setReplyFiles] = useState({});
-  const [busyTicket, setBusyTicket] = useState("");
 
   useEffect(() => {
     if (!session?.accessToken) return undefined;
@@ -112,15 +108,6 @@ export default function InvestorSupportRequests({ staffRole }) {
                 </span>
               </div>
               <p className="staff-support__message">{request.message}</p>
-              <section className="staff-support__conversation"><h3>Conversation</h3>
-                {(request.messages || []).map((item) => <div className="staff-support__message-item" key={item.id || item.createdAt}><strong>{item.senderName || item.senderRole}</strong><p>{item.message}</p><small>{formatDate(item.createdAt)}</small>{(item.attachments || []).map((file) => <a key={file.url} href={apiAssetUrl(file.url)} target="_blank" rel="noreferrer">{file.name}</a>)}</div>)}
-                <form onSubmit={async (event) => { event.preventDefault(); setBusyTicket(request.id); try { await sendStaffSupportMessage(session.accessToken, request.id, replies[request.id] || "", replyFiles[request.id] || []); setReplies({ ...replies, [request.id]: "" }); setReplyFiles({ ...replyFiles, [request.id]: [] }); setReloadKey((key) => key + 1); } catch (failure) { setError(failure.message || "Unable to send reply."); } finally { setBusyTicket(""); } }}>
-                  <textarea rows={2} placeholder="Reply to investor…" value={replies[request.id] || ""} onChange={(event) => setReplies({ ...replies, [request.id]: event.target.value })} />
-                  <input type="file" multiple onChange={(event) => setReplyFiles({ ...replyFiles, [request.id]: Array.from(event.target.files || []).slice(0, 3)})} />
-                  <button type="submit" disabled={busyTicket === request.id}><FiSend />{busyTicket === request.id ? "Sending…" : "Send reply"}</button>
-                  <select aria-label="Update ticket status" value={request.status} onChange={async (event) => { try { await updateStaffSupportStatus(session.accessToken, request.id, event.target.value); setReloadKey((key) => key + 1); } catch (failure) { setError(failure.message || "Unable to update status."); } }}><option>Open</option><option>In Progress</option><option>Resolved</option></select>
-                </form>
-              </section>
               <footer className="staff-support__request-footer">
                 <div>
                   <strong>{request.investor?.fullName || "Investor"}</strong>

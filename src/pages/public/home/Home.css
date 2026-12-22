@@ -425,7 +425,6 @@ section {
   transform: scale(1);
 }
 
-.asset-card.is-playing .asset-video-shell,
 .asset-card:hover .asset-video-shell,
 .asset-card:focus-visible .asset-video-shell {
   opacity: 1;
@@ -492,10 +491,13 @@ section {
 }
 
 /* Client-demo refinements: stronger card typography and always-visible imagery. */
-/* Ecosystem heading text now matches the "Why Choose Us" section
-   (eyebrow 18px bold, paragraph 19px) and uses the shared responsive sizes. */
 .ecosystem .section-eyebrow-text {
+  font-size: 26px;
   font-weight: 700;
+}
+
+.ecosystem-desc {
+  font-weight: 500;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2394,10 +2396,10 @@ section {
 
 /* Final client-demo adjustments: Our Ecosystem paragraph and featured imagery. */
 .ecosystem .ecosystem-desc {
-  font-family: var(--font-sans);
-  font-weight: 400;
-  line-height: 1.9;
-  max-width: 100%;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 27px;
+  font-weight: 600;
+  line-height: 1.65;
 }
 
 /* Fit the real-estate photo within the same featured-image frame as the other cards. */
@@ -3001,19 +3003,34 @@ section {
   }
 }
 
-/* Touch devices: there is no hover, so the label would be misleading */
-@media (hover: none) {
-  .asset-video-label { display: none; }
+/* Scroll marker for the active-projects pop-up (kept invisible) */
+.aip-sentinel {
+  height: 1px;
+  width: 100%;
+  pointer-events: none;
 }
 
-/* Mobile/tablet: the ecosystem text must scroll normally. A sticky left column
-   made the cards slide over the heading and paragraph in the single-column layout. */
-@media (max-width: 900px) {
-  .ecosystem-left {
-    position: static;
-    top: auto;
-  }
-  .ecosystem-inner {
-    align-items: start;
-  }
+/* Keep a visible gold underline beneath View All Projects at all times. */
+.projects-header-actions .view-all {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  padding: 0 0 8px;
+  border-bottom: 2px solid var(--gold);
+  text-decoration: none;
+  transition: color 0.25s ease, border-color 0.25s ease;
 }
+
+.projects-header-actions .view-all:hover,
+.projects-header-actions .view-all:focus-visible {
+  color: var(--gold-light);
+  border-bottom-color: #e6cf99;
+}
+
+.projects-header-actions .view-all:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 5px;
+}
+

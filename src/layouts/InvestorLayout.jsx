@@ -6,8 +6,6 @@ import TopHeader from '../components/topheader/TopHeader';
 import { authApi } from '../api/authApi';
 import { getInvestorNotifications, getInvestorAccessStatus } from '../services/investorService';
 import { RiWallet3Line } from 'react-icons/ri';
-import { useInvestmentBasket } from '../hooks/useInvestmentBasket';
-import PendingProjectPopup from '../components/PendingProjectPopup/PendingProjectPopup';
 
 const investorMenuItems = [
   { name: "Dashboard", icon: "▦" },
@@ -29,14 +27,6 @@ export default function InvestorLayout() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [accessStatus, setAccessStatus] = useState(null);
   const [accessLoading, setAccessLoading] = useState(true);
-  const { items: cartItems } = useInvestmentBasket();
-  // Re-render the header when the profile picture changes
-  const [, setProfileVersion] = useState(0);
-  useEffect(() => {
-    const refresh = () => setProfileVersion((version) => version + 1);
-    window.addEventListener('investor-profile-updated', refresh);
-    return () => window.removeEventListener('investor-profile-updated', refresh);
-  }, []);
 
   let investor = null;
   try {
@@ -227,14 +217,11 @@ export default function InvestorLayout() {
         <TopHeader
           user={investor}
           notificationCount={notificationCount}
-          cartCount={cartItems.length}
-          onCartClick={() => navigate(ROUTES.INVESTOR_CART)}
           mobileMenuOpen={isMobileMenuOpen}
           onMenuClick={() => setIsMobileMenuOpen((isOpen) => !isOpen)}
         />
         <Outlet />
       </div>
-      <PendingProjectPopup />
     </div>
   );
 }

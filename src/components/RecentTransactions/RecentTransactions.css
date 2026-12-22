@@ -1,6 +1,0 @@
-
-.transactions-card { min-width: 0; }
-.transactions-list { list-style: none; margin: 0; padding: 0; max-height: 360px; overflow-y: auto; }
-.transactions-list li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 12px; padding: 10px 0; border-bottom: 1px solid #e1e5eb; }
-.transactions-list li > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
-.transactions-list .transactions-list__end { align-items: flex-end; margin-left: auto; }

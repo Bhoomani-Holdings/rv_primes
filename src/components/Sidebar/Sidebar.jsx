@@ -1,13 +1,14 @@
-import { Link } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { FiBell, FiMessageCircle, FiX } from "react-icons/fi";
 import bhoomaniLogo from "../../assets/bhoomani-logo.png";
+import { ROUTES } from "../../routes/routesPath";
 import "./Sidebar.css";
 
 const adminItems = [
   { name: "Dashboard", icon: "⌂" }, { name: "Projects", icon: "▦" },
   { name: "Units", icon: "▣" }, { name: "Pricing Management", icon: "◇" },
   { name: "Users", icon: "♙" }, { name: "Employees", icon: "♙" },
-  { name: "Careers", icon: "▤" }, { name: "KYC Approvals", icon: "✓" }, { name: "Bank Approvals", icon: "✓" },
+  { name: "Careers", icon: "▤" }, { name: "KYC Approvals", icon: "✓" },
   { name: "Transactions", icon: "◇" }, { name: "Reports", icon: "▥" },
   { name: "Settings", icon: "⚙" }, { name: "Configurations", icon: "⌘" },
   { name: "Home Configurations", icon: "▧" },
@@ -26,6 +27,13 @@ function Sidebar({
   notificationCount,
   pendingUserCount = 0
 }) {
+  const navigate = useNavigate();
+
+  const handleBrandClick = () => {
+    if (onClose) onClose();
+    navigate(ROUTES.HOME);
+  };
+
   return (
     <>
       {isMobileOpen && (
@@ -42,10 +50,16 @@ function Sidebar({
         aria-label="Primary navigation"
       >
         <div className="logo">
-          <Link to="/" className="logo-home" aria-label="Go to home page">
+          <button
+            type="button"
+            className="logo-home-link"
+            onClick={handleBrandClick}
+            aria-label="Go to home page"
+            title="Go to home page"
+          >
             <img className="logo-image" src={bhoomaniLogo} alt="" />
             <span className="logo-text">{brand}</span>
-          </Link>
+          </button>
           {onClose && (
             <button
               className="sidebar-close"

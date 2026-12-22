@@ -3,7 +3,6 @@ import { useLocation, Link } from "react-router-dom";
 import Header from "../../../components/header/Header";
 import Footer from "../../../components/footer/Footer";
 import styles from "./LegalPage.module.css";
-import { CALL_URL } from '../../../config/contact';
 
 const legalContent = {
   "/privacy-policy": {
@@ -14,7 +13,7 @@ const legalContent = {
       ["3. Sharing and Disclosure", "We do not intend to sell personal information. Information may be shared with authorised service providers, professional advisers, verification partners or competent authorities when needed to provide services, protect users, or comply with applicable law."],
       ["4. Security and Retention", "We use reasonable administrative and technical safeguards designed to protect information. No online transmission or storage method can be guaranteed completely secure. We retain information only for as long as reasonably necessary for the purposes described or as required by law."],
       ["5. Cookies and Third-Party Links", "The website may use essential cookies or similar technologies for functionality and performance. External websites may have their own privacy practices, which we encourage you to review before sharing information with them."],
-      ["6. Your Choices and Contact", "You may contact us to request access, correction or clarification regarding personal information, subject to applicable law and verification requirements. Contact: Raghuvind@Bhoomaniholdings.com."],
+      ["6. Your Choices and Contact", "You may contact us to request access, correction or clarification regarding personal information, subject to applicable law and verification requirements. Contact: info@bhoomaniholdings.com."],
     ]
   },
   "/kyc-policy": {
@@ -25,7 +24,7 @@ const legalContent = {
       ["3. Verification Process", "Documents and information may be reviewed manually or through authorised verification providers. We may ask for clearer copies, updated information or additional evidence where the information supplied is incomplete or cannot be verified."],
       ["4. Accuracy and Updates", "Please provide accurate, current and complete information and notify us if relevant details change. Submitting false, misleading, altered or another person's documents may result in rejection, suspension or other action permitted by law."],
       ["5. Data Handling", "KYC information is handled for verification, account administration, risk management and legal compliance, with access limited as reasonably necessary. Records may be retained for periods required by applicable law."],
-      ["6. Review or Further Assistance", "Access to certain features or transactions may remain limited until required checks are complete. For questions about verification, contact Raghuvind@Bhoomaniholdings.com. Requirements may vary by service and applicable law."],
+      ["6. Review or Further Assistance", "Access to certain features or transactions may remain limited until required checks are complete. For questions about verification, contact info@bhoomaniholdings.com. Requirements may vary by service and applicable law."],
     ]
   },
   "/disclaimer": {
@@ -48,7 +47,7 @@ const legalContent = {
       ["4. Intellectual Property", "Unless otherwise stated, website text, branding, design and other materials are owned by or used with permission by the relevant rights holders. You may not reproduce, distribute or commercially exploit them without prior permission, except where permitted by law."],
       ["5. Third-Party Services", "The website may link to or rely on third-party services. Their terms and privacy policies may apply to your use of those services, and we are not responsible for matters outside our reasonable control."],
       ["6. No Guarantee; Limitation", "Website content is not a promise of any particular business, project or financial outcome. To the extent permitted by law, we are not liable for indirect loss arising from use of, or inability to use, the website. Nothing here limits rights or liabilities that cannot legally be limited."],
-      ["7. Governing Law and Contact", "These website terms are subject to applicable laws of India. Any dispute will be handled by the competent courts or authorities as provided by applicable law. For questions, contact Raghuvind@Bhoomaniholdings.com."],
+      ["7. Governing Law and Contact", "These website terms are subject to applicable laws of India. Any dispute will be handled by the competent courts or authorities as provided by applicable law. For questions, contact info@bhoomaniholdings.com."],
     ]
   }
 };
@@ -75,7 +74,7 @@ export default function LegalPage() {
           <Link to="/kyc-policy" className={path === "/kyc-policy" ? styles.active : ""}>KYC Policy <span>↗</span></Link>
           <Link to="/disclaimer" className={path === "/disclaimer" ? styles.active : ""}>Disclaimer <span>↗</span></Link>
           <Link to="/terms-and-conditions" className={path === "/terms-and-conditions" ? styles.active : ""}>Terms & Conditions <span>↗</span></Link>
-          <div className={styles.helpCard}><div className={styles.helpIcon}>✦</div><strong>Need clarification?</strong><p>Our team can help with questions about these policies.</p><a href="mailto:Raghuvind@Bhoomaniholdings.com">Contact our team ↗</a></div>
+          <div className={styles.helpCard}><div className={styles.helpIcon}>✦</div><strong>Need clarification?</strong><p>Our team can help with questions about these policies.</p><a href="mailto:info@bhoomaniholdings.com">Contact our team ↗</a></div>
         </aside>
         <article className={styles.article}>
           <div className={styles.articleTop}><span>BH</span><div><strong>Bhoomani Holdings</strong><small>Policy & legal information</small></div></div>
@@ -83,7 +82,7 @@ export default function LegalPage() {
           <div className={styles.note}><span>ⓘ</span><p><strong>Please note:</strong> This page provides general website policy information and is not a substitute for legal advice. Have the final wording reviewed by your legal/compliance adviser before publishing, especially where financial products, investments or regulated services are involved.</p></div>
         </article>
       </div>
-      <div className={styles.bottomCta}><div><span>BH / LEGAL</span><h2>Clarity builds trust.</h2><p>We believe clear information is an important part of responsible business.</p></div><a href={CALL_URL}>Contact us <span>↗</span></a></div>
+      <div className={styles.bottomCta}><div><span>BH / LEGAL</span><h2>Clarity builds trust.</h2><p>We believe clear information is an important part of responsible business.</p></div><Link to="/contact">Contact us <span>↗</span></Link></div>
     </main>
     <Footer />
   </div>;

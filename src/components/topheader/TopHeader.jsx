@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
-import { FiBell, FiMenu, FiShoppingCart, FiX } from "react-icons/fi";
+import { useNavigate } from "react-router-dom";
+import { FiBell, FiMenu, FiX } from "react-icons/fi";
 import UniversalSearch from "../UniversalSearch/UniversalSearch";
 import { apiAssetUrl } from "../../config/api";
-import getInitials from "../../utils/getInitials";
+import { ROUTES } from "../../routes/routesPath";
 import "./TopHeader.css";
 
-function TopHeader({ user, role = "admin", notificationCount = 0, cartCount = 0, mobileMenuOpen = false, onMenuClick, onNotificationsClick, onCartClick }) {
+function TopHeader({ user, role = "admin", notificationCount = 0, mobileMenuOpen = false, onMenuClick, onNotificationsClick }) {
+  const navigate = useNavigate();
   const [profile, setProfile] = useState(() => {
     try {
       return JSON.parse(localStorage.getItem("adminProfile") || "{}");
@@ -27,7 +29,7 @@ function TopHeader({ user, role = "admin", notificationCount = 0, cartCount = 0,
   }, []);
 
   const name = user?.fullName || user?.name || profile.name || "Admin User";
-  const initials = getInitials(name);
+  const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase() || "AU";
   const profilePicture = user?.profilePicture;
 
   return (
@@ -45,7 +47,15 @@ function TopHeader({ user, role = "admin", notificationCount = 0, cartCount = 0,
             {mobileMenuOpen ? <FiX aria-hidden="true" /> : <FiMenu aria-hidden="true" />}
           </button>
         )}
-        <div className="mobile-title">Bhoomani Holdings</div>
+        <button
+          type="button"
+          className="mobile-title mobile-title-link"
+          onClick={() => navigate(ROUTES.HOME)}
+          aria-label="Go to home page"
+          title="Go to home page"
+        >
+          Bhoomani Holdings
+        </button>
       </div>
 
       <UniversalSearch role={role} />
@@ -58,18 +68,6 @@ function TopHeader({ user, role = "admin", notificationCount = 0, cartCount = 0,
         <div className="user-avatar">
           {profilePicture ? <img src={apiAssetUrl(profilePicture)} alt={`${name}'s profile`} /> : initials}
         </div>
-
-        {onCartClick && (
-          <button
-            className="bell cart-button"
-            type="button"
-            onClick={onCartClick}
-            aria-label={cartCount > 0 ? `Cart, ${cartCount} ${cartCount === 1 ? "property" : "properties"}` : "Cart"}
-          >
-            <FiShoppingCart aria-hidden="true" />
-            {cartCount > 0 && <span className="bell-count cart-count" aria-hidden="true">{cartCount > 99 ? "99+" : cartCount}</span>}
-          </button>
-        )}
 
         <button
           className="bell"

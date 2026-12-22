@@ -4,8 +4,8 @@ export const criteria = {
         "error": "this feild is required"
     },
     "MOBILE": {
-        "regex": /^[0-9]{4,14}$/,
-        "error": "Please enter a valid phone number"
+        "regex": /^[6-9]\d{9}$/,
+        "error": "Enter a valid 10-digit Indian mobile number"
     },
     "PINCODE": {
         "regex": /^[0-9]{6}$/,
