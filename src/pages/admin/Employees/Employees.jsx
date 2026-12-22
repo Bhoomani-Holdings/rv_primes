@@ -1,4 +1,4 @@
-import { createElement, lazy, Suspense, useEffect, useState } from "react";
+import { createElement, lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ROUTES } from "../../../routes/routesPath";
 import { createEmployee, getEmployees, updateEmployee } from "../../../services/employeeService";
@@ -30,6 +30,20 @@ const emptyForm = {
   panNumber: ""
 };
 
+const emptyDocumentFiles = {
+  aadhaarFrontImage: null,
+  aadhaarBackImage: null,
+  panImage: null,
+  blankChequeImage: null
+};
+
+const documentUploadFields = [
+  { name: "aadhaarFrontImage", label: "Aadhaar Front Image" },
+  { name: "aadhaarBackImage", label: "Aadhaar Back Image" },
+  { name: "panImage", label: "PAN Card Image" },
+  { name: "blankChequeImage", label: "Blank Cheque Image" }
+];
+
 export default function Employees({ mode = "list", basePath = ROUTES.ADMIN_EMPLOYEES, employeeId, readOnly = false }) {
   const [selectedId, setSelectedId] = useState(null);
   const navigate = useNavigate();
@@ -41,21 +55,29 @@ export default function Employees({ mode = "list", basePath = ROUTES.ADMIN_EMPLO
   const [fieldErrors, setFieldErrors] = useState({});
   const [showSpreadsheetImport, setShowSpreadsheetImport] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
-  const [profilePictureFile, setProfilePictureFile] = useState(null);
-  const [profilePicturePreview, setProfilePicturePreview] = useState("");
-  const [documentFiles, setDocumentFiles] = useState({
-    aadhaarFrontImage: null,
-    aadhaarBackImage: null,
-    panImage: null,
-    blankChequeImage: null
-  });
+  const [employeeImageFile, setEmployeeImageFile] = useState(null);
+  const [employeeImagePreview, setEmployeeImagePreview] = useState("");
+  const [documentFiles, setDocumentFiles] = useState(emptyDocumentFiles);
+  const [documentPreviews, setDocumentPreviews] = useState({});
+  const documentInputRefs = useRef({});
   const [isEditingDetails, setIsEditingDetails] = useState(false);
   const [detailsForm, setDetailsForm] = useState({});
 
   useEffect(() => {
-    if (!profilePicturePreview) return undefined;
-    return () => URL.revokeObjectURL(profilePicturePreview);
-  }, [profilePicturePreview]);
+    if (!employeeImagePreview) return undefined;
+    return () => URL.revokeObjectURL(employeeImagePreview);
+  }, [employeeImagePreview]);
+
+  useEffect(() => {
+    const nextPreviews = {};
+    Object.entries(documentFiles).forEach(([field, file]) => {
+      if (file) nextPreviews[field] = URL.createObjectURL(file);
+    });
+    setDocumentPreviews(nextPreviews);
+    return () => {
+      Object.values(nextPreviews).forEach((url) => URL.revokeObjectURL(url));
+    };
+  }, [documentFiles]);
 
   useEffect(() => {
     if (mode === "create") return undefined;
@@ -111,12 +133,15 @@ export default function Employees({ mode = "list", basePath = ROUTES.ADMIN_EMPLO
     setSaving(true);
     setError("");
     try {
-      const employee = await createEmployee(form, { profilePicture: profilePictureFile, ...documentFiles });
+      const employee = await createEmployee(form, { employeeImage: employeeImageFile, ...documentFiles });
       if (mode === "list") setEmployees((current) => [employee, ...current]);
       setForm(emptyForm);
-      setProfilePictureFile(null);
-      setProfilePicturePreview("");
-      setDocumentFiles({ aadhaarFrontImage: null, aadhaarBackImage: null, panImage: null, blankChequeImage: null });
+      setEmployeeImageFile(null);
+      setEmployeeImagePreview("");
+      setDocumentFiles(emptyDocumentFiles);
+      Object.values(documentInputRefs.current).forEach((input) => {
+        if (input) input.value = "";
+      });
       setFieldErrors({});
       navigate(basePath);
     } catch (saveError) {
@@ -133,7 +158,6 @@ export default function Employees({ mode = "list", basePath = ROUTES.ADMIN_EMPLO
   const addEmployeeFromSpreadsheet = (row) => {
     const employeeValues = { ...emptyForm, ...row.employee };
     const files = row.files || {};
-    const profilePicture = files.profilePictureImage || null;
     setForm({ ...employeeValues, userRole: employeeValues.userRole || emptyForm.userRole });
     setDocumentFiles({
       aadhaarFrontImage: files.aadhaarFrontImage || null,
@@ -141,8 +165,6 @@ export default function Employees({ mode = "list", basePath = ROUTES.ADMIN_EMPLO
       panImage: files.panImage || null,
       blankChequeImage: files.blankChequeImage || null
     });
-    setProfilePictureFile(profilePicture);
-    setProfilePicturePreview(profilePicture ? URL.createObjectURL(profilePicture) : "");
     setFieldErrors({});
     setError("");
     setShowSpreadsheetImport(false);
@@ -164,6 +186,53 @@ export default function Employees({ mode = "list", basePath = ROUTES.ADMIN_EMPLO
     }
     setFieldErrors((current) => ({ ...current, [name]: "" }));
     setDocumentFiles((current) => ({ ...current, [name]: file }));
+  };
+
+  const removeDocumentFile = (name) => {
+    setDocumentFiles((current) => ({ ...current, [name]: null }));
+    setFieldErrors((current) => ({ ...current, [name]: "" }));
+    const input = documentInputRefs.current[name];
+    if (input) input.value = "";
+  };
+
+  const renderDocumentUpload = (name, label) => {
+    const file = documentFiles[name];
+    const previewUrl = documentPreviews[name];
+    const inputId = `employee-doc-${name}`;
+    return (
+      <div className="employee-document-upload">
+        <label htmlFor={inputId}>{label}</label>
+        <input
+          id={inputId}
+          ref={(element) => { documentInputRefs.current[name] = element; }}
+          name={name}
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          onChange={updateDocumentFile}
+          required
+        />
+        {previewUrl ? (
+          <div className="employee-document-preview">
+            <a href={previewUrl} target="_blank" rel="noreferrer" title={`View ${label}`}>
+              <img src={previewUrl} alt={`${label} preview`} />
+            </a>
+            <div className="employee-document-preview-meta">
+              <small title={file?.name}>{file?.name}</small>
+              <button
+                type="button"
+                className="employee-document-remove"
+                onClick={() => removeDocumentFile(name)}
+              >
+                Remove
+              </button>
+            </div>
+          </div>
+        ) : (
+          <small>Choose JPG, PNG, or WEBP, up to 5 MB.</small>
+        )}
+        {fieldError(name)}
+      </div>
+    );
   };
 
   const fieldError = (name) => fieldErrors[name] && (
@@ -361,36 +430,27 @@ export default function Employees({ mode = "list", basePath = ROUTES.ADMIN_EMPLO
                 <div className="employee-image-circle">
                   <span>Employee Image</span>
                   <div className="employee-image-preview">
-                    {profilePicturePreview ? <img src={profilePicturePreview} alt="Employee profile preview" /> : <span aria-hidden="true">?</span>}
+                    {employeeImagePreview ? <img src={employeeImagePreview} alt="Admin employee image preview" /> : <span aria-hidden="true">?</span>}
                   </div>
                 </div>
                 <div className="employee-image-actions">
                   <label className="employee-image-picker">
                     Choose Image
-                    <input
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp"
-                      onChange={(event) => {
-                        const file = event.target.files?.[0];
-                        if (!file) return;
-                        if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
-                          setFieldErrors((current) => ({ ...current, profilePicture: "Choose a JPG, PNG, or WEBP image." }));
-                          event.target.value = "";
-                          return;
-                        }
-                        if (file.size > 5 * 1024 * 1024) {
-                          setFieldErrors((current) => ({ ...current, profilePicture: "Image must be 5 MB or smaller." }));
-                          event.target.value = "";
-                          return;
-                        }
-                        setFieldErrors((current) => ({ ...current, profilePicture: "" }));
-                        setProfilePictureFile(file);
-                        setProfilePicturePreview(URL.createObjectURL(file));
-                      }}
-                    />
+                    <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => {
+                      const file = event.target.files?.[0];
+                      if (!file) return;
+                      if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 5 * 1024 * 1024) {
+                        setFieldErrors((current) => ({ ...current, employeeImage: "Choose a JPG, PNG, or WEBP image up to 5 MB." }));
+                        event.target.value = "";
+                        return;
+                      }
+                      setFieldErrors((current) => ({ ...current, employeeImage: "" }));
+                      setEmployeeImageFile(file);
+                      setEmployeeImagePreview(URL.createObjectURL(file));
+                    }} />
                   </label>
-                  <small>JPG, PNG, or WEBP, up to 5 MB.</small>
-                  {fieldError("profilePicture")}
+                  <small>Added and managed by admin.</small>
+                  {fieldError("employeeImage")}
                 </div>
               </div>
             </div>
@@ -407,11 +467,11 @@ export default function Employees({ mode = "list", basePath = ROUTES.ADMIN_EMPLO
             <label>Joining Date<input name="joiningDate" type="date" value={form.joiningDate} onChange={updateField} required />{fieldError("joiningDate")}</label>
             <h2 className="employee-documents-heading">Identity and Bank Documents</h2>
             <label>Aadhaar Card Number<input name="aadhaarNumber" inputMode="numeric" maxLength="12" pattern="[0-9]{12}" value={form.aadhaarNumber} onChange={updateField} placeholder="12-digit Aadhaar number" required />{fieldError("aadhaarNumber")}</label>
-            <label className="employee-document-upload">Aadhaar Front Image<input name="aadhaarFrontImage" type="file" accept="image/jpeg,image/png,image/webp" onChange={updateDocumentFile} required /><small>{documentFiles.aadhaarFrontImage?.name || "Choose JPG, PNG, or WEBP, up to 5 MB."}</small>{fieldError("aadhaarFrontImage")}</label>
-            <label className="employee-document-upload">Aadhaar Back Image<input name="aadhaarBackImage" type="file" accept="image/jpeg,image/png,image/webp" onChange={updateDocumentFile} required /><small>{documentFiles.aadhaarBackImage?.name || "Choose JPG, PNG, or WEBP, up to 5 MB."}</small>{fieldError("aadhaarBackImage")}</label>
+            {renderDocumentUpload(documentUploadFields[0].name, documentUploadFields[0].label)}
+            {renderDocumentUpload(documentUploadFields[1].name, documentUploadFields[1].label)}
             <label>PAN Card Number<input name="panNumber" maxLength="10" pattern="[A-Za-z]{5}[0-9]{4}[A-Za-z]" value={form.panNumber} onChange={updateField} placeholder="ABCDE1234F" required />{fieldError("panNumber")}</label>
-            <label className="employee-document-upload">PAN Card Image<input name="panImage" type="file" accept="image/jpeg,image/png,image/webp" onChange={updateDocumentFile} required /><small>{documentFiles.panImage?.name || "Choose JPG, PNG, or WEBP, up to 5 MB."}</small>{fieldError("panImage")}</label>
-            <label className="employee-document-upload">Blank Cheque Image<input name="blankChequeImage" type="file" accept="image/jpeg,image/png,image/webp" onChange={updateDocumentFile} required /><small>{documentFiles.blankChequeImage?.name || "Choose JPG, PNG, or WEBP, up to 5 MB."}</small>{fieldError("blankChequeImage")}</label>
+            {renderDocumentUpload(documentUploadFields[2].name, documentUploadFields[2].label)}
+            {renderDocumentUpload(documentUploadFields[3].name, documentUploadFields[3].label)}
             <h2 className="employee-payroll-heading">Salary Payment Bank Details</h2>
             <label>Bank Name<input name="bankName" value={form.bankName} onChange={updateField} required />{fieldError("bankName")}</label>
             <label>Account Holder Name<input name="accountHolderName" value={form.accountHolderName} onChange={updateField} required />{fieldError("accountHolderName")}</label>
@@ -436,7 +496,7 @@ export default function Employees({ mode = "list", basePath = ROUTES.ADMIN_EMPLO
                 ) : employees.map((employee) => (
                   <tr key={employee.id} className={readOnly ? undefined : "employee-details-row"} title={readOnly ? undefined : "Double-click to view employee details"} onDoubleClick={readOnly ? undefined : () => navigate(`${basePath}/${employee.id}`)}>
                     <td className="employees-id"><span className={`id-chip${selectedId === employee.id ? " is-selected" : ""}`} onClick={() => setSelectedId(employee.id)}>EMP{String(employee.id).padStart(4, "0")}</span></td>
-                    <td><div className="employee-table-picture">{employee.profilePicture ? <img src={apiAssetUrl(employee.profilePicture)} alt="" /> : <span aria-hidden="true">{employee.firstName?.[0] || employee.fullName?.[0] || "?"}</span>}</div></td>
+                    <td><div className="employee-table-picture">{employee.employeeImage ? <img src={apiAssetUrl(employee.employeeImage)} alt="" /> : <span aria-hidden="true">?</span>}</div></td>
                     <td><strong>{employee.firstName || employee.fullName?.trim().split(/\s+/)[0]}</strong></td>
                     <td>{employee.lastName || employee.fullName?.trim().split(/\s+/).slice(1).join(" ")}</td>
                     <td>{employee.email}</td>

@@ -210,6 +210,8 @@ export default function UserDetails({ userId, basePath = ROUTES.ADMIN_USERS, can
   const values = isEditing ? draft : user;
   const nominee = isEditing ? draft.nomineeDetails : user.nomineeDetails || {};
   const bank = isEditing ? draft.bankDetails : user.bankDetails || {};
+  const normalizedApprovalStatus = String(user.approvalStatus || "").toLowerCase();
+  const isApprovalFinalized = ["approved", "accept", "rejected", "reject"].includes(normalizedApprovalStatus);
 
   return (
     <section className="user-details-content">
@@ -333,7 +335,7 @@ export default function UserDetails({ userId, basePath = ROUTES.ADMIN_USERS, can
         </section>
       </form>
 
-      {!isEditing && <div className="user-approval-actions">
+      {!isEditing && !isApprovalFinalized && <div className="user-approval-actions">
         <button
           className="user-approval-button user-approval-button-reject"
           type="button"
@@ -351,7 +353,7 @@ export default function UserDetails({ userId, basePath = ROUTES.ADMIN_USERS, can
           Approve
         </button>
       </div>}
-      {pendingApprovalStatus && (
+      {!isApprovalFinalized && pendingApprovalStatus && (
         <div
           className="user-approval-confirm-backdrop"
           role="presentation"
