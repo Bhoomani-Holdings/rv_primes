@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ROUTES } from '../../../routes/routesPath';
 import { getProjects } from '../../../services/dashboardService';
 import { getHomeMedia } from '../../../services/homeMediaService';
+import { getSiteStats } from '../../../services/siteStatsService';
 import { apiAssetUrl } from '../../../config/api';
 import './Home.css';
 import realEstateImg from '../../../assets/ecosystem/real-estate.jpg';
@@ -15,6 +16,9 @@ import heroBgImg from '../../../assets/hero-bg.jpg';
 import Header from '../../../components/header/Header';
 import Footer from '../../../components/footer/Footer';
 import FeaturedIn from '../../../components/FeaturedIn/FeaturedIn';
+import ActiveProjectsIntro from '../../../components/ActiveProjectsIntro/ActiveProjectsIntro';
+
+const INTRO_SESSION_KEY = 'hovs-active-projects-intro-shown';
 
 const ecosystemAssets = [
   {
@@ -117,22 +121,6 @@ const configuredMediaUrl = (media) => {
   return url ? apiAssetUrl(url) : '';
 };
 
-function ProjectPhoto({ image, alt }) {
-  const src = apiAssetUrl(image);
-  const [failedSrc, setFailedSrc] = useState('');
-  if (!src || failedSrc === src) return null;
-
-  return (
-    <img
-      className="project-img-photo"
-      src={src}
-      alt={alt}
-      loading="lazy"
-      onError={() => setFailedSrc(src)}
-    />
-  );
-}
-
 export default function Home() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -140,11 +128,12 @@ export default function Home() {
   const projectsViewportRef = useRef(null);
   const [projects, setProjects] = useState([]);
   const [homeMedia, setHomeMedia] = useState({});
-  const [previewHomeMedia, setPreviewHomeMedia] = useState({});
-  const [previewProjectPhotos, setPreviewProjectPhotos] = useState({});
+  const [siteStats, setSiteStats] = useState(null);
   const [projectsLoading, setProjectsLoading] = useState(true);
   const [projectsError, setProjectsError] = useState('');
   const [isSignupStepsOpen, setIsSignupStepsOpen] = useState(false);
+  const [isIntroOpen, setIsIntroOpen] = useState(false);
+  const introSentinelRef = useRef(null);
   const [signupPopupMode, setSignupPopupMode] = useState('onboarding');
 
   useEffect(() => {
@@ -174,6 +163,30 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
+    const sentinel = introSentinelRef.current;
+    if (!sentinel || !('IntersectionObserver' in window)) return undefined;
+    if (sessionStorage.getItem(INTRO_SESSION_KEY)) return undefined;
+
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      sessionStorage.setItem(INTRO_SESSION_KEY, '1');
+      setIsIntroOpen(true);
+      observer.disconnect();
+    }, { rootMargin: '0px 0px -30% 0px', threshold: 0 });
+
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    getSiteStats()
+      .then((stats) => { if (active) setSiteStats(stats); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
     let cancelled = false;
     getHomeMedia()
       .then((media) => {
@@ -185,23 +198,6 @@ export default function Home() {
     return () => {
       cancelled = true;
     };
-  }, []);
-
-  useEffect(() => {
-    if (window.parent === window) return undefined;
-
-    const handlePreviewMessage = (event) => {
-      if (event.origin !== window.location.origin ||
-        event.source !== window.parent ||
-        event.data?.type !== 'home-config-preview') return;
-
-      setPreviewHomeMedia(event.data.homeMedia || {});
-      setPreviewProjectPhotos(event.data.projectPhotos || {});
-    };
-
-    window.addEventListener('message', handlePreviewMessage);
-    window.parent.postMessage({ type: 'home-config-preview-ready' }, window.location.origin);
-    return () => window.removeEventListener('message', handlePreviewMessage);
   }, []);
 
   const moveProjects = (direction) => {
@@ -232,10 +228,28 @@ export default function Home() {
       video.currentTime = 0;
     });
   };
-  const displayedHomeMedia = { ...homeMedia, ...previewHomeMedia };
-  const heroBackground = configuredMediaUrl(displayedHomeMedia.heroBackground) || heroBgImg;
-  const ecosystemVideo = configuredMediaUrl(displayedHomeMedia.ecosystemPreviewVideo) || futureVenturesVideo;
-  const storyVideo = configuredMediaUrl(displayedHomeMedia.storyVideo);
+  const hasActiveProjects = !projectsLoading && !projectsError && projects.length > 0;
+
+  const closeIntro = () => setIsIntroOpen(false);
+
+  // "Explore Active Projects" opens the full list of projects.
+  // The close icon closes the pop-up and shows the featured projects on this page.
+  const handleIntroExplore = ({ fromClose }) => {
+    closeIntro();
+    if (!fromClose) {
+      navigate(ROUTES.PROJECTS, { state: { from: 'active-projects-popup' } });
+      return;
+    }
+    if (hasActiveProjects) {
+      window.setTimeout(() => {
+        document.getElementById('featured-projects')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 60);
+    }
+  };
+
+  const heroBackground = configuredMediaUrl(homeMedia.heroBackground) || heroBgImg;
+  const ecosystemVideo = configuredMediaUrl(homeMedia.ecosystemPreviewVideo) || futureVenturesVideo;
+  const storyVideo = configuredMediaUrl(homeMedia.storyVideo);
 
   return (
     <>
@@ -370,7 +384,7 @@ export default function Home() {
               >
                 <img
                   className="asset-bg"
-                  src={configuredMediaUrl(displayedHomeMedia[asset.imageKey]) || asset.image}
+                  src={configuredMediaUrl(homeMedia[asset.imageKey]) || asset.image}
                   alt={asset.alt}
                   loading="lazy"
                   decoding="async"
@@ -424,6 +438,9 @@ export default function Home() {
         </div>
       </section>
 
+      {/* Marks the point where the active-projects pop-up opens while scrolling */}
+      <div ref={introSentinelRef} className="aip-sentinel" aria-hidden="true" />
+
       {/* FEATURED PROJECTS SECTION */}
       <section className="projects-section" id="featured-projects">
         <div className="projects-header">
@@ -431,7 +448,7 @@ export default function Home() {
             Featured <em>Projects</em>
           </h2>
           <div className="projects-header-actions">
-            <Link to={ROUTES.PROJECTS} className="view-all">View All Projects →</Link>
+            <Link to={ROUTES.PROJECTS} className="view-all" aria-label="View all projects" title="Browse all projects">View All Projects <span aria-hidden="true">→</span></Link>
             {projects.length > 1 && (
               <div className="project-carousel-controls">
                 <button type="button" aria-label="Previous projects" onClick={() => moveProjects(-1)}>←</button>
@@ -450,13 +467,12 @@ export default function Home() {
           <div className="projects-grid" ref={projectsViewportRef}>
             {[...projects].sort((first, second) => Number(second.id) - Number(first.id)).map((project) => {
               const category = project.category || 'Project';
-              const image = previewProjectPhotos[String(project.id)] || project.photos?.[0];
-              const projectPath = `${ROUTES.PROJECTS}/${project.id ?? project._id}`;
+              const image = project.photos?.[0];
               return (
                 <article className="project-card" key={project.id}>
                   <div className={`project-img ${projectCategoryClasses[category] || 'proj-real-estate'}`}>
                     {image ? (
-                      <ProjectPhoto image={image} alt={project.name || 'Project'} />
+                      <img className="project-img-photo" src={apiAssetUrl(image)} alt={project.name || 'Project'} loading="lazy" />
                     ) : (
                       <ProjectArtwork category={category} />
                     )}
@@ -481,21 +497,19 @@ export default function Home() {
                       Invest Now
                     </button>
                   </div>
-                  <Link
-                    className="project-card-details-link"
-                    to={projectPath}
-                    aria-label={`View details for ${project.name || 'this project'}`}
-                  >
-                    <span className="project-card-link-label">
-                      View details for {project.name || 'this project'}
-                    </span>
-                  </Link>
                 </article>
               );
             })}
           </div>
         )}
       </section>
+
+      {isIntroOpen && (
+        <ActiveProjectsIntro
+          onClose={closeIntro}
+          onExplore={handleIntroExplore}
+        />
+      )}
 
       {isSignupStepsOpen && (
         <div className="signup-steps-backdrop" onMouseDown={(event) => {
@@ -589,19 +603,19 @@ export default function Home() {
           <div className="why-right">
             <div className="why-numbers-grid">
               <div className="why-number-card">
-                <div className="wn-num">11+</div>
+                <div className="wn-num">{siteStats?.years?.display ?? '11+'}</div>
                 <div className="wn-label">Years of Excellence</div>
               </div>
               <div className="why-number-card">
-                <div className="wn-num">₹500Cr+</div>
+                <div className="wn-num">{siteStats?.assets?.display ?? '₹500Cr+'}</div>
                 <div className="wn-label">Assets Managed</div>
               </div>
               <div className="why-number-card">
-                <div className="wn-num">2500+</div>
+                <div className="wn-num">{siteStats?.investors?.display ?? '2500+'}</div>
                 <div className="wn-label">Satisfied Investors</div>
               </div>
               <div className="why-number-card">
-                <div className="wn-num">25+</div>
+                <div className="wn-num">{siteStats?.projects?.display ?? '25+'}</div>
                 <div className="wn-label">Active Projects</div>
               </div>
             </div>
@@ -632,7 +646,7 @@ export default function Home() {
       </div>
 
       {/* PRESS SECTION */}
-      <FeaturedIn homeMedia={displayedHomeMedia} />
+      <FeaturedIn homeMedia={homeMedia} />
 
       {/* CTA BANNER */}
       <div className="cta-banner">

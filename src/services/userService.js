@@ -65,22 +65,6 @@ export const updateUserApprovalStatus = async (userId, approvalStatus) => {
   return result;
 };
 
-export const updateStaffUser = async (userId, userDetails) => {
-  const session = JSON.parse(sessionStorage.getItem("adminSession") || sessionStorage.getItem("employeeSession") || "null");
-  if (!session?.accessToken) throw new Error("Your staff session is missing. Sign in again.");
-  const response = await fetch(`${API_URL}/admin/users/${userId}`, {
-    method: "PATCH",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${session.accessToken}`
-    },
-    body: JSON.stringify(userDetails)
-  });
-  const result = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(result.message || "Unable to update user details");
-  return result.user;
-};
-
 export const updateUserRegistrationDetails = async (email, nomineeInfo, bankInfo) => {
   const response = await fetch(`${API_URL}/users/registration-details`, {
     method: "PATCH",

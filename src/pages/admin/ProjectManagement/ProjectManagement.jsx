@@ -190,6 +190,17 @@ function ProjectEditorModal({ project, mode, onClose, onProjectUpdated }) {
 function ProjectManagementPage({ projects, mode, onProjectUpdated }) {
   const isUnits = mode === "units";
   const [editingProject, setEditingProject] = useState(null);
+  const [notice, setNotice] = useState("");
+
+  const handleSaved = (result) => {
+    onProjectUpdated(result);
+    if (isUnits) return;
+    const count = Number(result?.revaluedHoldings) || 0;
+    const name = result?.project?.name || "Project";
+    setNotice(count > 0
+      ? `${name} pricing saved. ${count} investor holding${count === 1 ? "" : "s"} updated in investor portfolios.`
+      : `${name} pricing saved. No investor holdings exist for this project yet.`);
+  };
 
   return (
     <section className="projects-content project-management-content">
@@ -197,6 +208,7 @@ function ProjectManagementPage({ projects, mode, onProjectUpdated }) {
         <div className="card-header">
           <h3>{isUnits ? "Units" : "Pricing Management"}</h3>
         </div>
+        {notice && <p className="project-management-notice" role="status">{notice}</p>}
         <div className="table-wrapper">
           <table>
             <thead>
@@ -237,7 +249,7 @@ function ProjectManagementPage({ projects, mode, onProjectUpdated }) {
           project={editingProject}
           mode={mode}
           onClose={() => setEditingProject(null)}
-          onProjectUpdated={onProjectUpdated}
+          onProjectUpdated={handleSaved}
         />
       )}
     </section>

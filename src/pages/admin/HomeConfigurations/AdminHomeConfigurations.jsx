@@ -8,6 +8,7 @@ import {
   saveHomeMediaSlot,
   saveProjectCover,
 } from "../../../services/homeMediaService";
+import SiteStatistics from "../SiteStatistics/SiteStatistics";
 import "./AdminHomeConfigurations.css";
 
 const mediaUrl = (media) => {
@@ -15,7 +16,7 @@ const mediaUrl = (media) => {
   return url ? apiAssetUrl(url) : "";
 };
 
-function MediaSlotCard({ slot, currentMedia, onPreview, onSave, onReset }) {
+function MediaSlotCard({ slot, currentMedia, onSave, onReset }) {
   const [file, setFile] = useState(null);
   const [previewUrl, setPreviewUrl] = useState("");
   const previewUrlRef = useRef("");
@@ -36,7 +37,6 @@ function MediaSlotCard({ slot, currentMedia, onPreview, onSave, onReset }) {
     previewUrlRef.current = "";
     setPreviewUrl("");
     setFile(null);
-    onPreview(slot.key, null);
   };
 
   const selectFile = (event) => {
@@ -61,7 +61,6 @@ function MediaSlotCard({ slot, currentMedia, onPreview, onSave, onReset }) {
     previewUrlRef.current = URL.createObjectURL(nextFile);
     setPreviewUrl(previewUrlRef.current);
     setFile(nextFile);
-    onPreview(slot.key, previewUrlRef.current);
   };
 
   const save = async () => {
@@ -123,11 +122,6 @@ function MediaSlotCard({ slot, currentMedia, onPreview, onSave, onReset }) {
         <button type="button" onClick={save} disabled={!file || busy}>
           {busy ? "Saving..." : "Save media"}
         </button>
-        {file && (
-          <button type="button" className="home-media-reset" onClick={clearSelection} disabled={busy}>
-            Undo
-          </button>
-        )}
         {isCustom && (
           <button type="button" className="home-media-reset" onClick={reset} disabled={busy}>
             Use default
@@ -138,7 +132,7 @@ function MediaSlotCard({ slot, currentMedia, onPreview, onSave, onReset }) {
   );
 }
 
-function ProjectCoverCard({ project, onPreview, onSave }) {
+function ProjectCoverCard({ project, onSave }) {
   const [file, setFile] = useState(null);
   const [previewUrl, setPreviewUrl] = useState("");
   const previewUrlRef = useRef("");
@@ -164,7 +158,6 @@ function ProjectCoverCard({ project, onPreview, onSave }) {
       previewUrlRef.current = "";
       setPreviewUrl("");
       setFile(null);
-      onPreview(project.id, null);
       setError("Choose a JPG, PNG, or WEBP image under 5 MB.");
       return;
     }
@@ -172,15 +165,6 @@ function ProjectCoverCard({ project, onPreview, onSave }) {
     previewUrlRef.current = URL.createObjectURL(nextFile);
     setPreviewUrl(previewUrlRef.current);
     setFile(nextFile);
-    onPreview(project.id, previewUrlRef.current);
-  };
-
-  const clearSelection = () => {
-    if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
-    previewUrlRef.current = "";
-    setPreviewUrl("");
-    setFile(null);
-    onPreview(project.id, null);
   };
 
   const save = async () => {
@@ -188,7 +172,10 @@ function ProjectCoverCard({ project, onPreview, onSave }) {
     setError("");
     try {
       await onSave(project, file);
-      clearSelection();
+      if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
+      previewUrlRef.current = "";
+      setPreviewUrl("");
+      setFile(null);
     } catch (saveError) {
       setError(saveError.message || "Unable to update this project image.");
     } finally {
@@ -224,40 +211,19 @@ function ProjectCoverCard({ project, onPreview, onSave }) {
         <button type="button" onClick={save} disabled={!file || busy}>
           {busy ? "Saving..." : "Save cover image"}
         </button>
-        {file && (
-          <button type="button" className="home-media-reset" onClick={clearSelection} disabled={busy}>
-            Undo
-          </button>
-        )}
       </div>
     </article>
   );
 }
 
 export default function AdminHomeConfigurations({ accessToken }) {
-  const previewFrameRef = useRef(null);
-  const previewOverridesRef = useRef({ homeMedia: {}, projectPhotos: {} });
   const [homeMedia, setHomeMedia] = useState({});
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
   const [mediaError, setMediaError] = useState("");
   const [projectsError, setProjectsError] = useState("");
   const [previewVersion, setPreviewVersion] = useState(0);
-
-  useEffect(() => {
-    const handlePreviewReady = (event) => {
-      if (event.origin !== window.location.origin ||
-        event.source !== previewFrameRef.current?.contentWindow ||
-        event.data?.type !== "home-config-preview-ready") return;
-
-      event.source.postMessage({
-        type: "home-config-preview",
-        ...previewOverridesRef.current
-      }, window.location.origin);
-    };
-    window.addEventListener("message", handlePreviewReady);
-    return () => window.removeEventListener("message", handlePreviewReady);
-  }, []);
+  const [siteStatsOpen, setSiteStatsOpen] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -275,26 +241,6 @@ export default function AdminHomeConfigurations({ accessToken }) {
       active = false;
     };
   }, []);
-
-  const updatePreviewOverride = (collection, key, url) => {
-    const overrides = previewOverridesRef.current;
-    const updatedCollection = { ...overrides[collection] };
-    if (url) updatedCollection[String(key)] = url;
-    else delete updatedCollection[String(key)];
-    previewOverridesRef.current = { ...overrides, [collection]: updatedCollection };
-    previewFrameRef.current?.contentWindow?.postMessage({
-      type: "home-config-preview",
-      ...previewOverridesRef.current
-    }, window.location.origin);
-  };
-
-  const handlePreviewMedia = (slotKey, url) => {
-    updatePreviewOverride("homeMedia", slotKey, url);
-  };
-
-  const handlePreviewProjectCover = (projectId, url) => {
-    updatePreviewOverride("projectPhotos", projectId, url);
-  };
 
   const handleSaveMedia = async (slot, file) => {
     const updatedMedia = await saveHomeMediaSlot(slot, file, accessToken);
@@ -320,26 +266,48 @@ export default function AdminHomeConfigurations({ accessToken }) {
         <div>
           <p className="home-configurations-eyebrow">Website content</p>
           <h1>Home Configurations</h1>
-          <p>Update homepage images and videos, then preview the live page.</p>
+          <p>Update homepage images, videos, and the Why Choose Us statistics, then preview the live page.</p>
         </div>
+      </div>
+
+      {/* Site Statistics — collapsible panel */}
+      <div className={`home-config-accordion${siteStatsOpen ? " is-open" : ""}`}>
+        <button
+          type="button"
+          className="home-config-accordion-trigger"
+          aria-expanded={siteStatsOpen}
+          onClick={() => setSiteStatsOpen((open) => !open)}
+        >
+          <div className="home-config-accordion-copy">
+            <span className="home-configurations-eyebrow">Automation</span>
+            <h2>Site Statistics</h2>
+            <p>
+              Years of Excellence, Assets Managed, Satisfied Investors, and Active Projects shown on the homepage.
+              Turn automation on so numbers update from live data, or set them manually.
+            </p>
+          </div>
+          <span className="home-config-accordion-chevron" aria-hidden="true">
+            {siteStatsOpen ? "▾" : "▸"}
+          </span>
+        </button>
+        {siteStatsOpen && (
+          <div className="home-config-accordion-body">
+            <SiteStatistics accessToken={accessToken} />
+          </div>
+        )}
       </div>
 
       <div className="home-configurations-preview">
         <div className="home-configurations-section-heading">
           <div>
             <h2>Homepage preview</h2>
-            <p>Selections preview immediately here. Save media to publish them on the homepage.</p>
+            <p>Changes appear here after they are saved.</p>
           </div>
           <button type="button" onClick={() => setPreviewVersion((version) => version + 1)}>
             Refresh preview
           </button>
         </div>
-        <iframe
-          key={previewVersion}
-          ref={previewFrameRef}
-          src="/"
-          title="Live homepage preview"
-        />
+        <iframe key={previewVersion} src="/" title="Live homepage preview" />
       </div>
 
       <div className="home-configurations-section-heading">
@@ -359,7 +327,6 @@ export default function AdminHomeConfigurations({ accessToken }) {
                 key={slot.key}
                 slot={slot}
                 currentMedia={homeMedia[slot.key]}
-                onPreview={handlePreviewMedia}
                 onSave={handleSaveMedia}
                 onReset={handleResetMedia}
               />
@@ -380,7 +347,6 @@ export default function AdminHomeConfigurations({ accessToken }) {
                 <ProjectCoverCard
                   key={project.id}
                   project={project}
-                  onPreview={handlePreviewProjectCover}
                   onSave={handleSaveProjectCover}
                 />
               ))}

@@ -52,15 +52,9 @@ const formatDate = (iso) => {
   return match ? `${match[3]}-${match[2]}-${match[1]}` : String(iso || "").trim();
 };
 
-// `holding` (optional) = what this investor actually bought/leased and paid: the consideration, land extent
-// (project area x units bought / total units) and the payment row come from it instead of the whole project.
-export const buildDeedValues = ({ project = {}, investor = null, holding = null, today = new Date() } = {}) => {
+export const buildDeedValues = ({ project = {}, investor = null, today = new Date() } = {}) => {
   const city = (project.city || "").trim();
-  const consideration = holding ? Number(holding.investedAmount) : Number(project.currentValue);
-  const totalUnits = Number(project.totalUnits);
-  const boughtUnits = holding ? Number(holding.units) : 0;
-  const areaShare = holding && totalUnits > 0 && boughtUnits > 0 ? Math.min(boughtUnits / totalUnits, 1) : 1;
-  const totalLandArea = Number(project.totalLandArea) * areaShare;
+  const consideration = Number(project.currentValue);
   const values = {
     // execution date (today)
     execution_day: String(today.getDate()),
@@ -72,7 +66,7 @@ export const buildDeedValues = ({ project = {}, investor = null, holding = null,
     village: (project.street || "").trim(),
     district: city,
     jurisdiction_city: city,
-    ...landAreas(totalLandArea, project.landAreaUnit),
+    ...landAreas(project.totalLandArea, project.landAreaUnit),
     sale_consideration_numeric: formatIndian(consideration),
     sale_consideration_words: rupeesInWords(consideration),
 
@@ -93,13 +87,6 @@ export const buildDeedValues = ({ project = {}, investor = null, holding = null,
     location_sketch_ref: project.locationSketchRef,
     cooperation_days: project.cooperationDays
   };
-
-  // payment actually made by the investor -> first row of the payment table
-  if (holding) {
-    values.payment_tranche_1_amount = formatIndian(Number(holding.investedAmount));
-    values.payment_tranche_1_ref = holding.paymentReference;
-    values.payment_tranche_1_date = formatDate(String(holding.purchasedAt || "").slice(0, 10));
-  }
 
   // vendee -> investor registration (Basic + Address details)
   if (investor) {

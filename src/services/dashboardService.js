@@ -145,12 +145,11 @@ export const getCareerApplications = async (careerId) => {
   return result;
 };
 
-export const createProject = async ({ project, photos, videos, projectDocument }) => {
+export const createProject = async ({ project, photos, videos }) => {
   const formData = new FormData();
   formData.append("project", JSON.stringify(project));
   photos.forEach((photo) => formData.append("photos", photo));
   videos.forEach((video) => formData.append("videos", video));
-  if (projectDocument) formData.append("projectDocument", projectDocument);
 
   let staffSession = null;
   try {
@@ -174,23 +173,17 @@ export const createProject = async ({ project, photos, videos, projectDocument }
   return result;
 };
 
-export const updateProject = async (projectId, updates, photoReplacements = [], videos = [], projectDocument = null, deleteProjectDocument = false, appendedPhotos = [], photoRemovals = [], videoRemovals = []) => {
+export const updateProject = async (projectId, updates, photoReplacements = [], videos = []) => {
   const headers = {};
   let body = JSON.stringify(updates);
-  if (photoReplacements.length > 0 || appendedPhotos.length > 0 || videos.length > 0 || photoRemovals.length > 0 || videoRemovals.length > 0 || projectDocument || deleteProjectDocument) {
+  if (photoReplacements.length > 0 || videos.length > 0) {
     body = new FormData();
     body.append("project", JSON.stringify(updates));
     if (photoReplacements.length > 0) {
       body.append("photoReplacementIndices", JSON.stringify(photoReplacements.map(({ index }) => index)));
     }
-    if (photoRemovals.length > 0) body.append("photoRemoveIndices", JSON.stringify(photoRemovals));
-    if (videoRemovals.length > 0) body.append("videoRemoveIndices", JSON.stringify(videoRemovals));
-    if (appendedPhotos.length > 0) body.append("photoAppendCount", String(appendedPhotos.length));
     photoReplacements.forEach(({ file }) => body.append("photos", file));
-    appendedPhotos.forEach((photo) => body.append("photos", photo));
     videos.forEach((video) => body.append("videos", video));
-    if (projectDocument) body.append("projectDocument", projectDocument);
-    if (deleteProjectDocument) body.append("deleteProjectDocument", "true");
   } else {
     headers["Content-Type"] = "application/json";
   }

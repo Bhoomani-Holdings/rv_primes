@@ -27,13 +27,6 @@ const emptyForm = {
   notes: ""
 };
 
-const getProjectPricePerUnit = (project) => {
-  if (Number(project?.pricePerUnit) > 0) return Number(project.pricePerUnit);
-  return Number(project?.totalUnits) > 0
-    ? Number(project.currentValue) / Number(project.totalUnits)
-    : null;
-};
-
 export default function InvestorPaymentGateway() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -61,7 +54,9 @@ export default function InvestorPaymentGateway() {
           String(project.id ?? project._id) === String(requestedProjectId)
         );
         if (requestedProject) {
-          const pricePerUnit = getProjectPricePerUnit(requestedProject);
+          const pricePerUnit = Number(requestedProject.totalUnits) > 0
+            ? Number(requestedProject.currentValue) / Number(requestedProject.totalUnits)
+            : null;
           const units = 1;
           setForm((current) => ({
             ...current,
@@ -83,7 +78,10 @@ export default function InvestorPaymentGateway() {
       setForm((f) => ({ ...f, projectId: "", projectName: "", location: "" }));
       return;
     }
-    const pricePerUnit = getProjectPricePerUnit(project);
+    const pricePerUnit =
+      Number(project.totalUnits) > 0 && Number(project.currentValue) >= 0
+        ? Number(project.currentValue) / Number(project.totalUnits)
+        : null;
     const units = Number(form.units) || 1;
     setForm((f) => ({
       ...f,
@@ -102,7 +100,7 @@ export default function InvestorPaymentGateway() {
       if (name === "units" && f.projectId) {
         const project = projects.find((p) => String(p.id ?? p._id) === String(f.projectId));
         if (project && Number(project.totalUnits) > 0) {
-          const pricePerUnit = getProjectPricePerUnit(project);
+          const pricePerUnit = Number(project.currentValue) / Number(project.totalUnits);
           const units = Number(value) || 0;
           if (pricePerUnit > 0 && units > 0) {
             next.investedAmount = String(Math.round(pricePerUnit * units));
