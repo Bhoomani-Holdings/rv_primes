@@ -253,11 +253,6 @@ function AppRoutes() {
         />
 
         <Route
-          path="users/new"
-          element={<AdminDashboard initialPage="Add User" />}
-        />
-
-        <Route
           path="users/:userId"
           element={<AdminDashboard initialPage="User Details" />}
         />
@@ -295,11 +290,6 @@ function AppRoutes() {
         <Route
           path="kyc-approvals/:userId"
           element={<AdminDashboard initialPage="KYC Investor Details" />}
-        />
-
-        <Route
-          path="bank-approvals"
-          element={<AdminDashboard initialPage="Bank Approvals" />}
         />
 
         <Route

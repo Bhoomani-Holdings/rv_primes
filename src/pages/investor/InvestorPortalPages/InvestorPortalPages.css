@@ -737,8 +737,6 @@
   gap: 14px;
 }
 
-.investor-portal__property-doc-item { display: grid; gap: 10px; min-width: 0; }
-
 .investor-portal__property-doc {
   display: grid;
   grid-template-columns: auto 1fr;

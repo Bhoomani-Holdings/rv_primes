@@ -13,17 +13,13 @@ import FaceCapture from '../../../components/FaceCapture/FaceCapture'
 import { FACE_ANGLES } from '../../../components/FaceCapture/faceAngles'
 import styles from './KycDetails.module.css'
 
-export const KycDetails = ({ investorMode = false, onCancel, onInvestorKycSubmitted, staffCustomerEmail = "", onStaffKycSubmitted }) => {
-    const staffMode = Boolean(staffCustomerEmail)
+export const KycDetails = ({ investorMode = false, onCancel, onInvestorKycSubmitted }) => {
     const navigate = useNavigate()
     const dispatch = useDispatch()
 
-    const registrationKycInfo = useSelector(
+    const savedData = useSelector(
         state => state.registration?.kycInfo || {}
     )
-    // Staff-assisted onboarding must never reuse another applicant's saved KYC draft.
-    const [emptyKycInfo] = useState({})
-    const savedData = staffMode ? emptyKycInfo : registrationKycInfo
     const basicInfo = useSelector(state => state.registration?.basicInfo || {})
     const [investorKycData] = useState(() => {
         if (!investorMode) return {}
@@ -164,7 +160,7 @@ export const KycDetails = ({ investorMode = false, onCancel, onInvestorKycSubmit
     }
 
     const handlePrev = () => {
-        if (investorMode || staffMode) {
+        if (investorMode) {
             onCancel?.()
             return
         }
@@ -305,15 +301,13 @@ export const KycDetails = ({ investorMode = false, onCancel, onInvestorKycSubmit
                 facePhotos: facePhotosPayload
             };
 
-            const email = staffMode ? staffCustomerEmail : investorMode ? investorEmail : basicInfo.email
+            const email = investorMode ? investorEmail : basicInfo.email
             if (!email) throw new Error("Unable to identify the signed-in investor. Please sign in again.")
 
-            if (!staffMode) dispatch(saveKycInfo(finalData));
+            dispatch(saveKycInfo(finalData));
             const updatedInvestor = await submitUserKyc(email, finalData)
 
-            if (staffMode) {
-                onStaffKycSubmitted?.(updatedInvestor)
-            } else if (investorMode) {
+            if (investorMode) {
                 const savedInvestor = JSON.parse(sessionStorage.getItem("investorSession") || "{}")
                 const investorSession = {
                     ...savedInvestor,
@@ -381,9 +375,7 @@ export const KycDetails = ({ investorMode = false, onCancel, onInvestorKycSubmit
                         onCapture={handleFaceCapture}
                         error={faceError}
                     />
-                    <p className={styles.faceConsent}>{staffMode
-                        ? "By continuing, you confirm the customer is present and has consented to these images being used for this KYC review."
-                        : "By continuing, you confirm that you are capturing your own images and consent to their use for this KYC review."}</p>
+                    <p className={styles.faceConsent}>By continuing, you confirm that you are capturing your own images and consent to their use for this KYC review.</p>
                 </div>
             </div>
 
@@ -392,7 +384,7 @@ export const KycDetails = ({ investorMode = false, onCancel, onInvestorKycSubmit
                     className={styles.prevBtn}
                     onClick={handlePrev}
                 >
-                    {staffMode ? "Cancel" : investorMode ? "Back" : "Previous"}
+                    {investorMode ? "Back" : "Previous"}
                 </button>
 
                 <button
@@ -401,7 +393,7 @@ export const KycDetails = ({ investorMode = false, onCancel, onInvestorKycSubmit
                     className={styles.nextBtn}
                     disabled={isSubmitting}
                 >
-                    {isSubmitting ? "Saving..." : staffMode ? "Save KYC & continue" : "Next"}
+                    {isSubmitting ? "Saving..." : "Next"}
                 </button>
             </div>
             {submitError && <p role="alert">{submitError}</p>}

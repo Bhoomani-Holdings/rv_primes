@@ -16,10 +16,6 @@
   cursor: pointer;
 }
 
-.user-details-form {
-  display: grid;
-}
-
 .user-details-header {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
@@ -35,54 +31,6 @@
   margin: 0;
   font-size: 22px;
   text-align: center;
-}
-
-.user-details-edit-button {
-  min-height: 38px;
-  padding: 8px 14px;
-  border: 0;
-  border-radius: 6px;
-  background: #155ac7;
-  color: #fff;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.user-details-edit-button:hover:not(:disabled) {
-  background: #104aab;
-}
-
-.user-details-edit-button:disabled {
-  cursor: wait;
-  opacity: 0.65;
-}
-
-.user-details-cancel-button {
-  border: 1px solid #cbd3dd;
-  background: #fff;
-  color: #344054;
-}
-
-.user-details-cancel-button:hover:not(:disabled) {
-  background: #f2f4f7;
-}
-
-.user-details-edit-note {
-  margin: 0;
-  padding: 12px 14px;
-  border-radius: 6px;
-  background: #eff6ff;
-  color: #344054;
-  font-size: 13px;
-}
-
-.user-details-success {
-  margin: 0;
-  color: #16834a;
-  font-size: 14px;
-  font-weight: 600;
 }
 
 .user-detail-approval-status {
@@ -136,24 +84,8 @@
   border-bottom: 1px solid #e1e5eb;
 }
 
-.user-detail-section-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin-bottom: 14px;
-}
-
-.user-detail-section-actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
 .user-detail-section h2 {
-  margin: 0;
+  margin: 0 0 14px;
   color: #0b1526;
   font-size: 17px;
 }
@@ -176,45 +108,6 @@
   color: #172335;
   font-size: 14px;
   overflow-wrap: anywhere;
-}
-
-.user-detail-field input,
-.user-detail-field textarea,
-.user-detail-edit-field input {
-  box-sizing: border-box;
-  width: 100%;
-  min-height: 38px;
-  padding: 8px 10px;
-  border: 1px solid #cbd3dd;
-  border-radius: 6px;
-  background: #fff;
-  color: #172335;
-  font: inherit;
-  font-size: 14px;
-}
-
-.user-detail-field textarea {
-  min-height: 70px;
-  resize: vertical;
-}
-
-.user-detail-field input:focus,
-.user-detail-field textarea:focus,
-.user-detail-edit-field input:focus {
-  border-color: #155ac7;
-  outline: 2px solid rgba(21, 90, 199, 0.15);
-}
-
-.user-detail-edit-field {
-  display: grid;
-  max-width: 560px;
-  gap: 6px;
-  color: #647184;
-  font-size: 12px;
-}
-
-.user-details-edit-note + .user-detail-section {
-  padding-top: 8px;
 }
 
 .user-detail-field-approval {

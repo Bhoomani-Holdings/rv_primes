@@ -222,6 +222,22 @@
   box-shadow: 0 9px 22px rgb(47 76 135 / 18%);
 }
 
+.investor-dashboard__metric.is-clickable {
+  text-decoration: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.investor-dashboard__metric.is-clickable:hover {
+  box-shadow: 0 10px 24px rgb(47 76 135 / 22%);
+  transform: translateY(-1px);
+}
+
+.investor-dashboard__metric.is-clickable:focus-visible {
+  outline: 2px solid #3b82f6;
+  outline-offset: 2px;
+}
+
 .investor-dashboard__metric-heading {
   display: flex;
   align-items: center;

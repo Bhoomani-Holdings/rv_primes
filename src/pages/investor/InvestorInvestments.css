@@ -378,3 +378,20 @@
     padding: 0 12px 14px;
   }
 }
+
+/* Live valuation notes inside numeric cells */
+.investor-investments__table td:not(:first-child) small {
+  display: block;
+  margin-top: 3px;
+  color: #7a8799;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.investor-investments__table .is-positive small,
+.investor-investments__table .is-negative small {
+  color: inherit;
+  opacity: 0.85;
+}

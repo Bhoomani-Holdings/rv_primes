@@ -14,11 +14,11 @@
   gap: 10px;
 }
 
-.logo-brand {
+.logo-home-link {
   display: flex;
-  min-width: 0;
   align-items: center;
   gap: 10px;
+  min-width: 0;
   padding: 0;
   border: 0;
   background: transparent;
@@ -26,11 +26,18 @@
   cursor: pointer;
   font: inherit;
   text-align: left;
+  border-radius: 8px;
+  transition: background-color 0.2s ease, opacity 0.2s ease;
 }
 
-.logo-brand:focus-visible {
-  outline: 2px solid #fff;
-  outline-offset: 4px;
+.logo-home-link:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.logo-home-link:focus-visible {
+  outline: 2px solid #5b8def;
+  outline-offset: 2px;
+}
 }
 
 .logo-image {
