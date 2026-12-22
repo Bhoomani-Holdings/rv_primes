@@ -45,7 +45,6 @@ const documentUploadFields = [
 ];
 
 export default function Employees({ mode = "list", basePath = ROUTES.ADMIN_EMPLOYEES, employeeId, readOnly = false }) {
-  const [selectedId, setSelectedId] = useState(null);
   const navigate = useNavigate();
   const [employees, setEmployees] = useState([]);
   const [form, setForm] = useState(emptyForm);

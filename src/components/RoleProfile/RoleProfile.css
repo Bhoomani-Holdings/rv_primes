@@ -17,12 +17,6 @@
   box-shadow: 0 5px 18px rgb(23 38 66 / 4%);
 }
 
-.role-profile__main {
-  display: grid;
-  min-width: 0;
-  gap: 20px;
-}
-
 .role-profile__summary {
   padding: 24px 22px;
   text-align: center;

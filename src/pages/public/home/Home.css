@@ -2549,27 +2549,6 @@ section {
   object-position: center;
 }
 
-.project-card-details-link {
-  position: absolute;
-  z-index: 4;
-  inset: 0;
-  border-radius: inherit;
-}
-
-.project-card-details-link:focus-visible {
-  outline: 3px solid var(--gold-light);
-  outline-offset: -4px;
-}
-
-.project-card-link-label {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-}
-
 .projects-grid .project-img-visual {
   position: relative;
   z-index: 0;
@@ -2590,8 +2569,6 @@ section {
 }
 
 .projects-grid .project-cta {
-  position: relative;
-  z-index: 5;
   margin-top: auto;
 }
 
@@ -3026,3 +3003,35 @@ section {
     border-bottom: none;
   }
 }
+
+/* Scroll marker for the active-projects pop-up (kept invisible) */
+.aip-sentinel {
+  height: 1px;
+  width: 100%;
+  pointer-events: none;
+}
+
+/* Keep a visible gold underline beneath View All Projects at all times. */
+.projects-header-actions .view-all {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  padding: 0 0 8px;
+  border-bottom: 2px solid var(--gold);
+  text-decoration: none;
+  transition: color 0.25s ease, border-color 0.25s ease;
+}
+
+.projects-header-actions .view-all:hover,
+.projects-header-actions .view-all:focus-visible {
+  color: var(--gold-light);
+  border-bottom-color: #e6cf99;
+}
+
+.projects-header-actions .view-all:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 5px;
+}
+

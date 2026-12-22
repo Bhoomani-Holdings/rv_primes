@@ -12,6 +12,7 @@ import { useCountries } from "../../../hooks/useCountries.js";
 import { useStates } from "../../../hooks/useStates.js";
 import { getStates } from "../../../api/statesApi.js";
 import { checkUserEmail, createUser } from "../../../services/userService.js";
+import OtpVerification from "../../../components/OtpVerification/OtpVerification";
 import { ROUTES } from "../../../routes/routesPath.js";
 import { resetRegistration } from "../../../store/slices/RegistartionSlice.js";
 import styles from "./BasicInfo.module.css";
@@ -103,15 +104,12 @@ const getAddressAutoComplete = (name) => ({
   pincode: "postal-code"
 }[name] || "off");
 
-export default function BasicInfo({ staffMode = false, onCancel, onCustomerCreated } = {}) {
+export default function BasicInfo() {
   const navigate = useNavigate();
   const formContainerRef = useRef(null);
   const dispatch = useDispatch();
-  const registrationBasicInfo = useSelector((state) => state.registration.basicInfo || {});
-  const registrationAddressInfo = useSelector((state) => state.registration.addressInfo || {});
-  // Staff-assisted onboarding always starts from an empty form.
-  const savedBasicInfo = staffMode ? {} : registrationBasicInfo;
-  const savedAddressInfo = staffMode ? {} : registrationAddressInfo;
+  const savedBasicInfo = useSelector((state) => state.registration.basicInfo || {});
+  const savedAddressInfo = useSelector((state) => state.registration.addressInfo || {});
   const savedCountryCode = countryCodes.find((code) =>
     savedBasicInfo.mobileNumber?.startsWith(`+${code}`)
   ) || "91";
@@ -120,12 +118,15 @@ export default function BasicInfo({ staffMode = false, onCancel, onCustomerCreat
   const [saved, setSaved] = useState(false);
   const [showSuccessPopup, setShowSuccessPopup] = useState(false);
   const [submitError, setSubmitError] = useState("");
+  const [otpStep, setOtpStep] = useState(false);
+  const [pendingRegistration, setPendingRegistration] = useState(null);
+  const [otpVerificationToken, setOtpVerificationToken] = useState("");
   const emailCheckSequence = useRef(0);
   const countries = useCountries();
 
   useEffect(() => {
-    if (!staffMode) window.scrollTo({ top: 0, left: 0, behavior: "auto" });
-  }, [staffMode]);
+    window.scrollTo({ top: 0, left: 0, behavior: "auto" });
+  }, []);
 
   const [formData, setFormData] = useState(() => basicInfoConfig.map((field) => ({
     ...field,
@@ -225,7 +226,7 @@ export default function BasicInfo({ staffMode = false, onCancel, onCustomerCreat
     return () => window.clearTimeout(redirectTimer);
   }, [showSuccessPopup, navigate]);
 
-  const handlePrev = () => (staffMode ? onCancel?.() : navigate(ROUTES.HOME));
+  const handlePrev = () => navigate(ROUTES.HOME);
   const handleBasicChange = (event) => validateField(event, formData, setFormData);
   const handleDateOfBirthChange = (event) => {
     const { value } = event.target;
@@ -300,26 +301,51 @@ export default function BasicInfo({ staffMode = false, onCancel, onCustomerCreat
     };
     const addressInfo = Object.fromEntries(addressInfoConfig.map(({ name }) => [name, dataObj[name]]));
 
+    // Validate 10-digit mobile before OTP
+    const localMobile = String(dataObj.mobileNumber || "").replace(/\D/g, "");
+    if (!/^[6-9]\d{9}$/.test(localMobile)) {
+      setFormData((current) => current.map((field) => field.name === "mobileNumber"
+        ? { ...field, error: "Enter a valid 10-digit Indian mobile number" }
+        : field));
+      focusRegistrationField("mobileNumber");
+      return;
+    }
+
+    setPendingRegistration({ basicInfo, addressInfo, credentials });
+    setOtpStep(true);
+    setSubmitError("");
+  };
+
+  const finalizeRegistration = async (verificationToken) => {
+    if (!pendingRegistration) return;
     setSaving(true);
     setSubmitError("");
     try {
-      const createdUser = await createUser(basicInfo, addressInfo, credentials);
-      if (staffMode) {
-        onCustomerCreated?.(createdUser);
-        return;
-      }
+      await createUser(
+        pendingRegistration.basicInfo,
+        pendingRegistration.addressInfo,
+        pendingRegistration.credentials,
+        verificationToken
+      );
       dispatch(resetRegistration());
       setFormData((current) => current.map((field) => ({ ...field, value: "", error: "" })));
       setAddressData((current) => current.map((field) => ({ ...field, value: "", error: "" })));
       setCountryCode("91");
+      setPendingRegistration(null);
+      setOtpStep(false);
+      setOtpVerificationToken("");
       setSaved(true);
       setShowSuccessPopup(true);
     } catch (error) {
       if (error.message === "This email is already registered.") {
+        setOtpStep(false);
         setFormData((current) => current.map((field) => field.name === "email"
           ? { ...field, error: "This email is already registered." }
           : field));
         focusRegistrationField("email");
+      } else if (error.code === "OTP_REQUIRED") {
+        setSubmitError(error.message || "Please verify OTP again.");
+        setOtpStep(true);
       } else {
         setSubmitError(error.message || "Unable to save registration details");
       }
@@ -330,19 +356,8 @@ export default function BasicInfo({ staffMode = false, onCancel, onCustomerCreat
 
   return (
     <div ref={formContainerRef} className={styles.basicContainer}>
-      {!staffMode && (
-        <button
-          className={styles.existingUsersLink}
-          type="button"
-          onClick={() => navigate(ROUTES.LOGIN)}
-        >
-          Existing Users
-        </button>
-      )}
-      <h2 className={styles.basicTitle}>{staffMode ? "Customer Basic Details" : "Registration Form"}</h2>
-      <p className={styles.basicSubtitle}>
-        {staffMode ? "Fill in the customer’s details. KYC comes next." : "Please fill in the details below"}
-      </p>
+      <h2 className={styles.basicTitle}>Registration Form</h2>
+      <p className={styles.basicSubtitle}>Please fill in the details below</p>
 
       <div className={styles.basicSection}>
         <div className={styles.sectionHeader}>Basic Details</div>
@@ -460,12 +475,38 @@ export default function BasicInfo({ staffMode = false, onCancel, onCustomerCreat
       </div>
 
       <div className={styles.buttonContainer}>
-        <button className={styles.prevBtn} type="button" onClick={handlePrev}>{staffMode ? "Cancel" : "Previous"}</button>
+        <button className={styles.prevBtn} type="button" onClick={handlePrev}>Previous</button>
         <button className={styles.nextBtn} type="button" onClick={handleSave} disabled={saving || saved}>
-          {saving ? "Submitting..." : saved ? "Submitted" : staffMode ? "Save & continue to KYC" : "Submit"}
+          {saving ? "Submitting..." : saved ? "Submitted" : "Submit"}
         </button>
       </div>
       {submitError && <p role="alert">{submitError}</p>}
+
+      {otpStep && pendingRegistration && (
+        <div className={styles.otpOverlay || ""} style={{
+          position: "fixed", inset: 0, zIndex: 1000,
+          background: "rgba(15, 23, 42, 0.45)",
+          display: "flex", alignItems: "center", justifyContent: "center",
+          padding: "1rem"
+        }}>
+          <OtpVerification
+            mobileNumber={String(pendingRegistration.basicInfo.mobileNumber || "").replace(/\D/g, "").slice(-10)}
+            purpose="register"
+            email={pendingRegistration.basicInfo.email}
+            title="Verify mobile number"
+            subtitle="Confirm the OTP sent to your mobile to complete registration."
+            onVerified={({ verificationToken }) => {
+              setOtpVerificationToken(verificationToken);
+              finalizeRegistration(verificationToken);
+            }}
+            onCancel={() => {
+              setOtpStep(false);
+              setPendingRegistration(null);
+            }}
+          />
+        </div>
+      )}
+
       {showSuccessPopup && (
         <div className={styles.successBackdrop}>
           <section className={styles.successDialog} role="dialog" aria-modal="true" aria-labelledby="registration-success-title">

@@ -68,9 +68,7 @@ export const getAvailableSqYards = (project) => {
   const totalSqYards = getTotalSqYards(project);
   const units = toNumber(project?.totalUnits);
   if (!totalSqYards || !units) return null;
-  // soldUnits is the source of truth. availableUnits is a cached project field
-  // and can lag after payment flows update inventory.
-  const available = Math.max(0, units - (toNumber(project?.soldUnits) || 0));
+  const available = toNumber(project?.availableUnits) ?? Math.max(0, units - (toNumber(project?.soldUnits) || 0));
   return (totalSqYards * available) / units;
 };
 

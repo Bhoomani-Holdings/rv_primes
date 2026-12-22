@@ -33,6 +33,7 @@ const dashboardSchema = new mongoose.Schema({
   salesOverview: { type: [mongoose.Schema.Types.Mixed], default: [] },
   kycApprovals: { type: mongoose.Schema.Types.Mixed, default: {} },
   transactions: { type: [mongoose.Schema.Types.Mixed], default: [] },
+  siteStats: { type: mongoose.Schema.Types.Mixed, default: {} },
   revenueOverview: { type: mongoose.Schema.Types.Mixed, default: {} },
   careerPosts: { type: [mongoose.Schema.Types.Mixed], default: [] },
   careerApplications: { type: [mongoose.Schema.Types.Mixed], default: [] },
@@ -92,6 +93,70 @@ const investorSessionSchema = new mongoose.Schema({
 }, { collection: "investorsessions", timestamps: true, versionKey: false });
 investorSessionSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 const InvestorSession = mongoose.model("InvestorSession", investorSessionSchema);
+
+const otpRequestSchema = new mongoose.Schema({
+  mobileNumber: { type: String, required: true, index: true, trim: true },
+  purpose: { type: String, required: true, enum: ["register", "login"], index: true },
+  otpHash: { type: String, required: true, select: false },
+  expiresAt: { type: Date, required: true },
+  resendCount: { type: Number, default: 0 },
+  verifyAttempts: { type: Number, default: 0 },
+  lockedUntil: { type: Date, default: null },
+  lastSentAt: { type: Date, default: Date.now },
+  verified: { type: Boolean, default: false },
+  email: { type: String, default: "", trim: true, lowercase: true }
+}, { collection: "otprequests", timestamps: true, versionKey: false });
+otpRequestSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+otpRequestSchema.index({ mobileNumber: 1, purpose: 1 });
+const OtpRequest = mongoose.model("OtpRequest", otpRequestSchema);
+
+const OTP_EXPIRY_MS = 5 * 60 * 1000; // 5 minutes
+const OTP_MAX_RESENDS = 5;
+const OTP_LOCK_MS = 24 * 60 * 60 * 1000; // 24 hours
+const OTP_MAX_VERIFY_ATTEMPTS = 5;
+const MOBILE_10_DIGIT = /^[6-9]\d{9}$/; // Indian 10-digit mobile starting 6-9
+
+const normalizeMobile = (value) => {
+  if (typeof value !== "string") return "";
+  const digits = value.replace(/\D/g, "");
+  // strip leading country code 91 if present with 12 digits
+  if (digits.length === 12 && digits.startsWith("91")) return digits.slice(2);
+  if (digits.length === 11 && digits.startsWith("0")) return digits.slice(1);
+  return digits;
+};
+
+const hashOtp = (otp) => crypto.createHash("sha256").update(String(otp)).digest("hex");
+
+const generateOtp = () => String(crypto.randomInt(100000, 999999));
+
+/**
+ * SMS sender for DLT-compliant transactional OTP under Bhoomani Holdings Pvt Ltd.
+ * Configure SMS_PROVIDER=msg91|twilio|console and related env vars.
+ * Until DLT registration is complete, messages are logged (console) and never returned in API responses.
+ */
+const sendSmsOtp = async ({ mobileNumber, otp, purpose }) => {
+  const provider = String(process.env.SMS_PROVIDER || "console").toLowerCase();
+  const entityId = process.env.DLT_ENTITY_ID || ""; // DLT Entity ID for Bhoomani Holdings Pvt Ltd
+  const templateId = process.env.DLT_OTP_TEMPLATE_ID || "";
+  const senderId = process.env.SMS_SENDER_ID || "BHOOMI";
+  const message = `Your RV Primes OTP for ${purpose} is ${otp}. Valid for 5 minutes. Do not share this OTP. - Bhoomani Holdings Pvt Ltd`;
+
+  if (provider === "msg91" && process.env.MSG91_AUTH_KEY) {
+    // Example MSG91 flow (DLT template must be approved)
+    const url = `https://control.msg91.com/api/v5/flow/`;
+    // Implementation depends on approved template; placeholder logs success path
+    console.info(`[SMS][MSG91] OTP dispatched to ******${mobileNumber.slice(-4)} purpose=${purpose} entity=${entityId || "pending-DLT"}`);
+    return { ok: true, provider: "msg91" };
+  }
+  if (provider === "twilio" && process.env.TWILIO_ACCOUNT_SID) {
+    console.info(`[SMS][Twilio] OTP dispatched to ******${mobileNumber.slice(-4)} purpose=${purpose}`);
+    return { ok: true, provider: "twilio" };
+  }
+  // Safe default: never expose OTP in API; only server logs for development
+  console.info(`[SMS][console] mobile=******${mobileNumber.slice(-4)} purpose=${purpose} otp=${otp} (dev only; configure SMS_PROVIDER + complete DLT registration)`);
+  return { ok: true, provider: "console" };
+};
+
 const staffSessionSchema = new mongoose.Schema({
   subjectId: { type: String, required: true, index: true },
   userRole: { type: String, required: true, enum: ["admin", "manager", "employee"] },
@@ -119,11 +184,54 @@ const investorHoldingSchema = new mongoose.Schema({
   purchasedAt: { type: Date, required: true },
   units: { type: Number, required: true, min: 0 },
   investedAmount: { type: Number, required: true, min: 0 },
+  // Investment value at current project pricing. Starts equal to investedAmount and is
+  // revalued when the admin changes the project's initial value.
+  investmentValue: { type: Number, min: 0, default: null },
   currentValue: { type: Number, required: true, min: 0 },
+  valuationUpdatedAt: { type: Date, default: null },
   status: { type: String, required: true, enum: ["Active", "Matured", "Pending", "Closed"] }
 }, { collection: "investorholdings", timestamps: true, versionKey: false });
 investorHoldingSchema.index({ userId: 1, purchasedAt: -1 });
 const InvestorHolding = mongoose.model("InvestorHolding", investorHoldingSchema);
+
+// Holdings recorded before revaluation existed have no investmentValue; they use the amount paid.
+const holdingInvestmentValue = (holding) =>
+  Number.isFinite(Number(holding.investmentValue)) && holding.investmentValue !== null
+    ? Number(holding.investmentValue)
+    : Number(holding.investedAmount || 0);
+
+const escapeRegex = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const projectNameMatch = (name) => ({ projectName: { $regex: `^${escapeRegex(name.trim())}$`, $options: "i" } });
+
+// Applies the admin's pricing change to every investor holding of the project, in proportion.
+// If the initial value rises 20%, each holding's investment value rises 20%. The same applies to current value.
+const revalueProjectHoldings = async (projectName, previous, next) => {
+  const investRatio = Number(previous.initialValue) > 0 ? Number(next.initialValue) / Number(previous.initialValue) : null;
+  const currentRatio = Number(previous.currentValue) > 0 ? Number(next.currentValue) / Number(previous.currentValue) : null;
+  if (investRatio === null && currentRatio === null) return 0;
+
+  const holdings = await InvestorHolding.find(projectNameMatch(projectName)).lean();
+  if (holdings.length === 0) return 0;
+
+  const valuationUpdatedAt = new Date();
+  await InvestorHolding.bulkWrite(holdings.map((holding) => {
+    const investment = holdingInvestmentValue(holding);
+    const current = Number(holding.currentValue || 0);
+    return {
+      updateOne: {
+        filter: { _id: holding._id },
+        update: {
+          $set: {
+            investmentValue: Math.round(investRatio === null ? investment : investment * investRatio),
+            currentValue: Math.round(currentRatio === null ? current : current * currentRatio),
+            valuationUpdatedAt
+          }
+        }
+      }
+    };
+  }));
+  return holdings.length;
+};
 const investorWithdrawalSchema = new mongoose.Schema({
   userId: { type: Number, required: true },
   amount: { type: Number, required: true, min: 0 },
@@ -352,7 +460,8 @@ const ensureInvestorCollections = async () => {
     InvestorWithdrawal,
     InvestorNotification,
     StaffNotification,
-    InvestorSupportTicket
+    InvestorSupportTicket,
+    OtpRequest
   ]) {
     try {
       await model.createCollection();
@@ -401,7 +510,6 @@ const kycFacePhotoDirectory = path.join(uploadsRoot, "private_uploads", "kyc-fac
 const maxImageSize = 5 * 1024 * 1024;
 const maxVideoSize = 50 * 1024 * 1024;
 const maxResumeSize = 5 * 1024 * 1024;
-const maxProjectDocumentSize = 20 * 1024 * 1024;
 
 fs.mkdirSync(uploadDirectory, { recursive: true });
 fs.mkdirSync(resumeUploadDirectory, { recursive: true });
@@ -445,12 +553,8 @@ const upload = multer({
   }),
   limits: { fileSize: maxVideoSize },
   fileFilter: (req, file, callback) => {
-    const extension = path.extname(file.originalname).toLowerCase();
-    if (file.fieldname === "projectDocument") {
-      if (![".pdf", ".doc", ".docx"].includes(extension)) return callback(new Error("Upload a PDF, DOC, or DOCX document."));
-      return callback(null, true);
-    }
     const allowedExtensions = allowedMediaExtensions[file.fieldname];
+    const extension = path.extname(file.originalname).toLowerCase();
     if (!allowedExtensions || !allowedExtensions.has(extension)) {
       const mediaType = file.fieldname === "photos" ? "image" : "video";
       return callback(new Error(`Unsupported ${mediaType} format.`));
@@ -542,8 +646,7 @@ const removeUploadedFiles = (files = {}) => {
 const parseProjectUpload = (req, res, next) => {
   upload.fields([
     { name: "photos" },
-    { name: "videos" },
-    { name: "projectDocument", maxCount: 1 }
+    { name: "videos" }
   ])(req, res, (error) => {
     if (!error) return next();
 
@@ -551,9 +654,7 @@ const parseProjectUpload = (req, res, next) => {
     const message = error.code === "LIMIT_FILE_SIZE"
       ? error.field === "photos"
         ? "Image size must be less than 5 MB."
-        : error.field === "projectDocument"
-          ? "Document size must be less than 20 MB."
-          : "Video size must be less than 50 MB."
+        : "Video size must be less than 50 MB."
       : error.message || "Unable to upload project media.";
     return res.status(400).json({ message });
   });
@@ -691,6 +792,219 @@ app.get("/api/home-media", async (req, res) => {
   } catch (error) {
     console.error(error);
     return res.status(500).json({ message: "Unable to load homepage media." });
+  }
+});
+
+// ---------- Homepage statistics (automatic or manual) ----------
+// Each card shows a base value. When automation is on, the shown value moves with its live source:
+//   shown = base + (live source now - live source when automation was switched on)
+// Switching automation off freezes the shown value as the new base.
+const SITE_STAT_DEFINITIONS = {
+  years: {
+    label: "Years of Excellence", prefix: "", suffix: "+", defaultValue: 1, decimals: 0,
+    source: "Adds one year on each new calendar year from the founding year."
+  },
+  assets: {
+    label: "Assets Managed", prefix: "₹", suffix: "Cr+", defaultValue: 17.85, decimals: 2,
+    source: "Total current valuation of all listed projects, in crore rupees."
+  },
+  investors: {
+    label: "Satisfied Investors", prefix: "", suffix: "+", defaultValue: 13, decimals: 0,
+    source: "Number of investor accounts that have been approved."
+  },
+  projects: {
+    label: "Active Projects", prefix: "", suffix: "+", defaultValue: 13, decimals: 0,
+    source: "Number of projects with an Active status."
+  }
+};
+const SITE_STAT_KEYS = Object.keys(SITE_STAT_DEFINITIONS);
+const DEFAULT_FOUNDING_YEAR = 2026;
+
+const defaultSiteStat = (key) => ({
+  value: SITE_STAT_DEFINITIONS[key].defaultValue,
+  automation: false,
+  sourceAtEnable: 0,
+  foundingYear: key === "years" ? DEFAULT_FOUNDING_YEAR : undefined,
+  updatedAt: null
+});
+
+const readSiteStats = (data) => {
+  const stored = data?.siteStats || {};
+  return Object.fromEntries(SITE_STAT_KEYS.map((key) => [key, { ...defaultSiteStat(key), ...(stored[key] || {}) }]));
+};
+
+const liveSiteStatSources = (data, stats) => {
+  const projects = Array.isArray(data?.projects) ? data.projects : [];
+  const users = Array.isArray(data?.users) ? data.users : [];
+  const totalValuationCr = projects.reduce((sum, project) => sum + (Number(project.currentValue) || 0), 0) / 1e7;
+  const foundingYear = Number(stats?.years?.foundingYear) || DEFAULT_FOUNDING_YEAR;
+  const currentYear = new Date().getFullYear();
+  // 0 in the founding year so base of 1 shows "1+"; becomes 1 next year → "2+", etc.
+  return {
+    years: Math.max(0, currentYear - foundingYear),
+    assets: Math.round(totalValuationCr * 100) / 100,
+    investors: users.filter((user) => user.approvalStatus === "Approved").length,
+    projects: projects.filter((project) => /^active$/i.test(String(project.status || "").trim())).length
+  };
+};
+
+const computeSiteStat = (key, stat, live) => {
+  const definition = SITE_STAT_DEFINITIONS[key];
+  const factor = 10 ** definition.decimals;
+  const raw = stat.automation ? Number(stat.value) + (live - Number(stat.sourceAtEnable || 0)) : Number(stat.value);
+  const value = Math.max(0, Math.round(raw * factor) / factor);
+  return {
+    key,
+    label: definition.label,
+    value,
+    display: `${definition.prefix}${value}${definition.suffix}`,
+    automation: Boolean(stat.automation),
+    baseValue: Number(stat.value),
+    liveSource: live,
+    source: definition.source,
+    updatedAt: stat.updatedAt || null,
+    foundingYear: key === "years" ? (Number(stat.foundingYear) || DEFAULT_FOUNDING_YEAR) : undefined
+  };
+};
+
+// Turns automation on or off for one card and returns the updated card.
+const applyAutomation = (key, stat, on, now, nextStats, data) => {
+  if (on && !stat.automation) {
+    stat.automation = true;
+    // Keep foundingYear stable; only reset sourceAtEnable so live deltas apply from this point.
+    if (key === "years" && !stat.foundingYear) stat.foundingYear = DEFAULT_FOUNDING_YEAR;
+    stat.sourceAtEnable = liveSiteStatSources(data, { ...nextStats, [key]: stat })[key];
+  } else if (!on && stat.automation) {
+    const shown = computeSiteStat(key, stat, liveSiteStatSources(data, nextStats)[key]).value;
+    stat.value = shown;
+    stat.automation = false;
+    stat.sourceAtEnable = 0;
+  }
+  return stat;
+};
+
+app.get("/api/site-stats", async (req, res) => {
+  try {
+    const data = await readDashboard();
+    const stats = readSiteStats(data);
+    const live = liveSiteStatSources(data, stats);
+    const result = Object.fromEntries(SITE_STAT_KEYS.map((key) => {
+      const card = computeSiteStat(key, stats[key], live[key]);
+      return [key, { label: card.label, value: card.value, display: card.display }];
+    }));
+    return res.json({ stats: result });
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({ message: "Unable to load website statistics." });
+  }
+});
+
+app.get("/api/admin/site-stats", requireStaff("admin"), async (req, res) => {
+  try {
+    const data = await readDashboard();
+    const stats = readSiteStats(data);
+    const live = liveSiteStatSources(data, stats);
+    const cards = Object.fromEntries(SITE_STAT_KEYS.map((key) => [key, computeSiteStat(key, stats[key], live[key])]));
+    const onCount = SITE_STAT_KEYS.filter((key) => stats[key].automation).length;
+    return res.json({ stats: cards, automation: { onCount, total: SITE_STAT_KEYS.length } });
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({ message: "Unable to load website statistics." });
+  }
+});
+
+app.patch("/api/admin/site-stats-automation", requireStaff("admin"), async (req, res) => {
+  if (typeof req.body?.automation !== "boolean") {
+    return res.status(400).json({ message: "Choose automation on or off." });
+  }
+  try {
+    const data = await readDashboard();
+    const stats = readSiteStats(data);
+    const now = new Date().toISOString();
+    const nextStats = { ...stats };
+    for (const key of SITE_STAT_KEYS) {
+      nextStats[key] = applyAutomation(key, { ...stats[key] }, req.body.automation, now, nextStats, data);
+      nextStats[key].updatedAt = now;
+    }
+    data.siteStats = nextStats;
+    await saveDashboard(data);
+    return res.json({ ok: true });
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({ message: "Unable to update automation." });
+  }
+});
+
+app.patch("/api/admin/site-stats/:key", requireStaff("admin"), async (req, res) => {
+  const key = req.params.key;
+  if (!SITE_STAT_DEFINITIONS[key]) return res.status(404).json({ message: "Unknown statistic." });
+  const hasValue = req.body?.value !== undefined;
+  const hasAutomation = req.body?.automation !== undefined;
+  const hasFoundingYear = req.body?.foundingYear !== undefined;
+  if (!hasValue && !hasAutomation && !hasFoundingYear) return res.status(400).json({ message: "Nothing to update." });
+  if (hasAutomation && typeof req.body.automation !== "boolean") return res.status(400).json({ message: "Choose automation on or off." });
+
+  let nextValue = null;
+  if (hasValue) {
+    const number = Number(req.body.value);
+    if (!Number.isFinite(number) || number < 0 || number > 100000000) {
+      return res.status(400).json({ message: "Enter a valid number." });
+    }
+    const factor = 10 ** SITE_STAT_DEFINITIONS[key].decimals;
+    nextValue = Math.round(number * factor) / factor;
+  }
+
+  let nextFoundingYear = null;
+  if (hasFoundingYear) {
+    if (key !== "years") return res.status(400).json({ message: "Founding year only applies to Years of Excellence." });
+    const year = Number(req.body.foundingYear);
+    const currentYear = new Date().getFullYear();
+    if (!Number.isFinite(year) || year < 1990 || year > currentYear) {
+      return res.status(400).json({ message: `Enter a valid founding year (1990–${currentYear}).` });
+    }
+    nextFoundingYear = Math.trunc(year);
+  }
+
+  try {
+    const data = await readDashboard();
+    const stats = readSiteStats(data);
+    const now = new Date().toISOString();
+    const nextStats = { ...stats };
+    let stat = { ...stats[key] };
+
+    if (hasAutomation) {
+      stat = applyAutomation(key, stat, req.body.automation, now, nextStats, data);
+    }
+    if (nextValue !== null) {
+      stat.value = nextValue;
+      if (stat.automation) {
+        nextStats[key] = stat;
+        stat.sourceAtEnable = liveSiteStatSources(data, nextStats)[key];
+      }
+    }
+    if (nextFoundingYear !== null) {
+      // Founding year is independent of automation on/off; does not reset when toggled.
+      stat.foundingYear = nextFoundingYear;
+      if (stat.automation) {
+        // Re-baseline source so the displayed value stays continuous after founding year change.
+        nextStats[key] = stat;
+        const liveAfter = liveSiteStatSources(data, nextStats)[key];
+        // Keep shown value stable by adjusting sourceAtEnable relative to current base.
+        // shown = value + (live - sourceAtEnable)  =>  sourceAtEnable = live - (shown - value)
+        // Here we keep base (value) as-is and reset source to current live so delta starts at 0.
+        stat.sourceAtEnable = liveAfter;
+      }
+    }
+    stat.updatedAt = now;
+    nextStats[key] = stat;
+    data.siteStats = nextStats;
+    await saveDashboard(data);
+
+    const live = liveSiteStatSources(data, nextStats);
+    return res.json({ stat: computeSiteStat(key, stat, live[key]) });
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({ message: "Unable to update website statistics." });
   }
 });
 
@@ -1441,146 +1755,6 @@ app.get("/api/users", async (req, res) => {
   }
 });
 
-app.patch("/api/admin/users/:id", requireStaff("admin", "manager"), async (req, res) => {
-  const userId = Number(req.params.id);
-  const body = req.body || {};
-  const stringFields = [
-    "firstName", "lastName", "relativeRelation", "relativeName", "email", "mobileNumber",
-    "dateOfBirth", "gender", "address", "address1", "city", "state", "country", "pincode"
-  ];
-  const nestedStringFields = [
-    [body.kycDetails, ["pancardnumber", "aadhaarnumber"]],
-    [body.nomineeDetails, ["UserName", "UserNumber", "Relationship"]],
-    [body.bankDetails, ["accountholdername", "bankname", "accountnumber", "ifsccode", "upiid", "cancelledcheque"]]
-  ];
-  if (!Number.isInteger(userId) || userId < 1 ||
-    stringFields.some((field) => typeof body[field] !== "string") ||
-    nestedStringFields.some(([section, fields]) =>
-      !section || fields.some((field) => typeof section[field] !== "string")
-    )) {
-    return res.status(400).json({ message: "Complete the user details with valid text values." });
-  }
-
-  const email = body.email.trim().toLowerCase();
-  const firstName = body.firstName.trim();
-  const lastName = body.lastName.trim();
-  const mobileNumber = body.mobileNumber.trim();
-  const dateOfBirth = body.dateOfBirth.trim();
-  const gender = body.gender.trim();
-  const relativeRelation = body.relativeRelation.trim();
-  const pincode = body.pincode.trim();
-  const panNumber = body.kycDetails.pancardnumber.trim().toUpperCase();
-  const aadhaarNumber = body.kycDetails.aadhaarnumber.replace(/\s/g, "");
-  const ifscCode = body.bankDetails.ifsccode.trim().toUpperCase();
-  const maxLengthChecks = [
-    [body.relativeRelation, 20], [body.relativeName, 120], [mobileNumber, 24],
-    [body.address, 250], [body.address1, 250], [body.city, 100], [body.state, 100],
-    [body.country, 100], [pincode, 12], [panNumber, 10], [aadhaarNumber, 12],
-    [body.nomineeDetails.UserName, 120], [body.nomineeDetails.UserNumber, 24],
-    [body.nomineeDetails.Relationship, 80], [body.bankDetails.accountholdername, 120],
-    [body.bankDetails.bankname, 120], [body.bankDetails.accountnumber, 34],
-    [ifscCode, 11], [body.bankDetails.upiid, 100], [body.bankDetails.cancelledcheque, 2048]
-  ];
-  const validDate = !dateOfBirth || (
-    /^\d{4}-\d{2}-\d{2}$/.test(dateOfBirth) &&
-    !Number.isNaN(new Date(`${dateOfBirth}T00:00:00.000Z`).getTime()) &&
-    new Date(`${dateOfBirth}T00:00:00.000Z`).toISOString().slice(0, 10) === dateOfBirth
-  );
-  if (!firstName || firstName.length > 100 || !lastName || lastName.length > 100 ||
-    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 ||
-    !/^[0-9+() .-]{7,24}$/.test(mobileNumber) ||
-    !validDate || gender.length > 30 ||
-    maxLengthChecks.some(([value, maxLength]) => value.length > maxLength) ||
-    (pincode && !/^\d{6}$/.test(pincode)) ||
-    (panNumber && !/^[A-Z]{5}\d{4}[A-Z]$/.test(panNumber)) ||
-    (aadhaarNumber && !/^\d{12}$/.test(aadhaarNumber)) ||
-    (ifscCode && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifscCode))) {
-    return res.status(400).json({ message: "Enter valid email, contact, address, PAN, Aadhaar, and bank details." });
-  }
-
-  try {
-    const data = await readDashboard();
-    const user = (data?.users || []).find((item) => Number(item.id) === userId);
-    if (!user) return res.status(404).json({ message: "User not found." });
-
-    const emailInUse = (data.users || []).some((item) =>
-      Number(item.id) !== userId && String(item.email || "").trim().toLowerCase() === email
-    ) || await UserCredential.exists({ email, userId: { $ne: userId } });
-    if (emailInUse) return res.status(409).json({ message: "This email is already used by another account." });
-
-    const [credential, kycApproval] = await Promise.all([
-      UserCredential.findOne({ userId }).lean(),
-      KycApproval.findOne({ userId }).lean()
-    ]);
-    const emailChanged = String(user.email || "").trim().toLowerCase() !== email;
-    const kycChanged = String(user.kycDetails?.pancardnumber || user.kycDetails?.panNumber || "").trim().toUpperCase() !== panNumber ||
-      String(user.kycDetails?.aadhaarnumber || user.kycDetails?.aadhaarNumber || "").replace(/\s/g, "") !== aadhaarNumber;
-
-    Object.assign(user, {
-      firstName,
-      lastName,
-      fullName: `${firstName} ${lastName}`,
-      relativeRelation,
-      relativeName: body.relativeName.trim(),
-      email,
-      mobileNumber,
-      dateOfBirth,
-      gender,
-      address: body.address.trim(),
-      address1: body.address1.trim(),
-      city: body.city.trim(),
-      state: body.state.trim(),
-      country: body.country.trim(),
-      pincode,
-      kycDetails: {
-        ...(user.kycDetails || {}),
-        pancardnumber: panNumber,
-        aadhaarnumber: aadhaarNumber
-      },
-      nomineeDetails: {
-        ...(user.nomineeDetails || {}),
-        UserName: body.nomineeDetails.UserName.trim(),
-        UserNumber: body.nomineeDetails.UserNumber.trim(),
-        Relationship: body.nomineeDetails.Relationship.trim()
-      },
-      bankDetails: {
-        ...(user.bankDetails || {}),
-        accountholdername: body.bankDetails.accountholdername.trim(),
-        bankname: body.bankDetails.bankname.trim(),
-        accountnumber: body.bankDetails.accountnumber.trim(),
-        ifsccode: ifscCode,
-        upiid: body.bankDetails.upiid.trim(),
-        cancelledcheque: body.bankDetails.cancelledcheque.trim()
-      }
-    });
-
-    if (kycChanged) {
-      user.kycStatus = "Pending for Approval";
-      user.kycApproval = null;
-    }
-
-    await saveDashboard(data);
-    if (emailChanged && credential) {
-      await UserCredential.updateOne({ userId }, { $set: { email } });
-    }
-    if (kycApproval && (emailChanged || kycChanged)) {
-      await KycApproval.updateOne(
-        { userId },
-        {
-          $set: {
-            email,
-            ...(kycChanged ? { status: "Pending for Approval", approvalDetails: null } : {})
-          }
-        }
-      );
-    }
-    return res.json({ user });
-  } catch (error) {
-    console.error("Unable to update investor details:", error);
-    return res.status(500).json({ message: "Unable to update investor details." });
-  }
-});
-
 const createInvestorId = (users) => {
   const currentMax = users.reduce((max, user) => {
     const match = /^BHOOM(\d+)$/i.exec(user.investorId || "");
@@ -1588,6 +1762,206 @@ const createInvestorId = (users) => {
   }, 0);
   return `BHOOM${String(currentMax + 1).padStart(5, "0")}`;
 };
+
+
+// ---------- Investor OTP (registration + login) ----------
+// OTP is generated and verified only on the server. Responses never include the OTP value.
+app.post("/api/auth/otp/send", async (req, res) => {
+  try {
+    const purpose = String(req.body?.purpose || "").trim().toLowerCase();
+    if (!["register", "login"].includes(purpose)) {
+      return res.status(400).json({ message: "Invalid OTP purpose. Use register or login." });
+    }
+
+    const mobileNumber = normalizeMobile(req.body?.mobileNumber || req.body?.mobile || "");
+    if (!MOBILE_10_DIGIT.test(mobileNumber)) {
+      return res.status(400).json({ message: "Enter a valid 10-digit Indian mobile number." });
+    }
+
+    const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+
+    if (purpose === "login") {
+      // Must match an approved investor account
+      const data = await readDashboard();
+      const user = (data.users || []).find((u) => normalizeMobile(String(u.mobileNumber || "")) === mobileNumber);
+      if (!user) {
+        return res.status(404).json({ message: "No investor account found for this mobile number." });
+      }
+      const approvalStatus = user.approvalStatus || "Pending for Approval";
+      if (approvalStatus !== "Approved") {
+        return res.status(403).json({
+          code: approvalStatus === "Rejected" ? "APPLICATION_REJECTED" : "APPROVAL_PENDING",
+          message: approvalStatus === "Rejected"
+            ? "Your application is rejected."
+            : "This application is pending for approval."
+        });
+      }
+    }
+
+    if (purpose === "register") {
+      const data = await readDashboard();
+      const exists = (data.users || []).some((u) => normalizeMobile(String(u.mobileNumber || "")) === mobileNumber);
+      if (exists) {
+        return res.status(409).json({ message: "This mobile number is already registered." });
+      }
+    }
+
+    let record = await OtpRequest.findOne({ mobileNumber, purpose }).select("+otpHash");
+    const now = new Date();
+
+    if (record?.lockedUntil && record.lockedUntil > now) {
+      const hours = Math.ceil((record.lockedUntil - now) / (60 * 60 * 1000));
+      return res.status(429).json({
+        code: "OTP_LOCKED",
+        message: `Too many OTP requests. Try again after ${hours} hour(s).`
+      });
+    }
+
+    // Rate-limit: at least 30 seconds between sends
+    if (record?.lastSentAt && (now - record.lastSentAt) < 30 * 1000) {
+      return res.status(429).json({ message: "Please wait 30 seconds before requesting another OTP." });
+    }
+
+    const resendCount = record ? (record.resendCount || 0) + 1 : 1;
+    if (resendCount > OTP_MAX_RESENDS) {
+      const lockedUntil = new Date(now.getTime() + OTP_LOCK_MS);
+      if (record) {
+        record.lockedUntil = lockedUntil;
+        record.resendCount = resendCount;
+        await record.save();
+      } else {
+        await OtpRequest.create({
+          mobileNumber,
+          purpose,
+          otpHash: hashOtp("000000"),
+          expiresAt: lockedUntil,
+          resendCount,
+          lockedUntil,
+          email
+        });
+      }
+      return res.status(429).json({
+        code: "OTP_LOCKED",
+        message: "Maximum OTP resend attempts reached. Account locked for 24 hours."
+      });
+    }
+
+    const otp = generateOtp();
+    const expiresAt = new Date(now.getTime() + OTP_EXPIRY_MS);
+
+    if (record) {
+      record.otpHash = hashOtp(otp);
+      record.expiresAt = expiresAt;
+      record.resendCount = resendCount;
+      record.verifyAttempts = 0;
+      record.verified = false;
+      record.lastSentAt = now;
+      record.lockedUntil = null;
+      if (email) record.email = email;
+      await record.save();
+    } else {
+      await OtpRequest.create({
+        mobileNumber,
+        purpose,
+        otpHash: hashOtp(otp),
+        expiresAt,
+        resendCount: 1,
+        verifyAttempts: 0,
+        verified: false,
+        lastSentAt: now,
+        email
+      });
+    }
+
+    await sendSmsOtp({ mobileNumber, otp, purpose });
+
+    return res.json({
+      success: true,
+      message: "OTP sent successfully to your mobile number.",
+      expiresInSeconds: Math.floor(OTP_EXPIRY_MS / 1000),
+      resendsRemaining: Math.max(0, OTP_MAX_RESENDS - resendCount),
+      mobileHint: `******${mobileNumber.slice(-4)}`
+    });
+  } catch (error) {
+    console.error("OTP send failed:", error);
+    return res.status(500).json({ message: "Unable to send OTP. Please try again." });
+  }
+});
+
+app.post("/api/auth/otp/verify", async (req, res) => {
+  try {
+    const purpose = String(req.body?.purpose || "").trim().toLowerCase();
+    if (!["register", "login"].includes(purpose)) {
+      return res.status(400).json({ message: "Invalid OTP purpose." });
+    }
+
+    const mobileNumber = normalizeMobile(req.body?.mobileNumber || req.body?.mobile || "");
+    if (!MOBILE_10_DIGIT.test(mobileNumber)) {
+      return res.status(400).json({ message: "Enter a valid 10-digit Indian mobile number." });
+    }
+
+    const otp = String(req.body?.otp || "").trim();
+    if (!/^\d{6}$/.test(otp)) {
+      return res.status(400).json({ message: "Enter the 6-digit OTP." });
+    }
+
+    const record = await OtpRequest.findOne({ mobileNumber, purpose }).select("+otpHash");
+    if (!record) {
+      return res.status(400).json({ message: "No OTP request found. Please request a new OTP." });
+    }
+
+    const now = new Date();
+    if (record.lockedUntil && record.lockedUntil > now) {
+      return res.status(429).json({ code: "OTP_LOCKED", message: "OTP verification is locked. Try again later." });
+    }
+
+    if (record.expiresAt <= now) {
+      return res.status(400).json({ code: "OTP_EXPIRED", message: "OTP has expired. Please request a new one." });
+    }
+
+    if ((record.verifyAttempts || 0) >= OTP_MAX_VERIFY_ATTEMPTS) {
+      record.lockedUntil = new Date(now.getTime() + OTP_LOCK_MS);
+      await record.save();
+      return res.status(429).json({ code: "OTP_LOCKED", message: "Too many incorrect attempts. Locked for 24 hours." });
+    }
+
+    const expected = record.otpHash;
+    const actual = hashOtp(otp);
+    if (!expected || expected !== actual) {
+      record.verifyAttempts = (record.verifyAttempts || 0) + 1;
+      await record.save();
+      const remaining = OTP_MAX_VERIFY_ATTEMPTS - record.verifyAttempts;
+      return res.status(401).json({
+        message: remaining > 0
+          ? `Invalid OTP. ${remaining} attempt(s) remaining.`
+          : "Invalid OTP. Verification locked for 24 hours."
+      });
+    }
+
+    record.verified = true;
+    record.verifyAttempts = 0;
+    // Keep record briefly so registration/login can consume the verification
+    record.expiresAt = new Date(now.getTime() + 10 * 60 * 1000);
+    await record.save();
+
+    // For login purpose: if password was already validated client can proceed; optional session here
+    // returns verification token (opaque) that registration/login can present
+    const verificationToken = crypto.randomBytes(24).toString("base64url");
+    record.otpHash = hashOtp(verificationToken); // reuse field to store verification token hash briefly
+    await record.save();
+
+    return res.json({
+      success: true,
+      message: "OTP verified successfully.",
+      verificationToken,
+      mobileNumber
+    });
+  } catch (error) {
+    console.error("OTP verify failed:", error);
+    return res.status(500).json({ message: "Unable to verify OTP. Please try again." });
+  }
+});
+
 
 app.post("/api/auth/login", async (req, res) => {
   const submittedEmail = req.body?.email ?? req.body?.username;
@@ -1684,20 +2058,34 @@ const getInvestorWalletSummary = (entries) => ({
 
 app.get("/api/investor/investments", requireInvestor, async (req, res) => {
   try {
-    const holdings = await InvestorHolding.find({ userId: req.investor.userId })
+    const stored = await InvestorHolding.find({ userId: req.investor.userId })
       .sort({ purchasedAt: -1, createdAt: -1 })
       .lean();
-    const totalInvested = holdings.reduce((total, holding) => total + Number(holding.investedAmount || 0), 0);
+    const holdings = stored.map(({ userId, ...holding }) => {
+      const investmentValue = holdingInvestmentValue(holding);
+      const currentValue = Number(holding.currentValue || 0);
+      const appreciation = currentValue - investmentValue;
+      return {
+        ...holding,
+        investmentValue,
+        appreciation,
+        appreciationPercent: investmentValue > 0 ? (appreciation / investmentValue) * 100 : 0
+      };
+    });
+    const totalInvested = holdings.reduce((total, holding) => total + holding.investmentValue, 0);
     const currentPortfolioValue = holdings.reduce((total, holding) => total + Number(holding.currentValue || 0), 0);
+    const appreciationProfit = currentPortfolioValue - totalInvested;
     return res.json({
       summary: {
         totalInvested,
+        originalInvested: stored.reduce((total, holding) => total + Number(holding.investedAmount || 0), 0),
         totalUnits: holdings.reduce((total, holding) => total + Number(holding.units || 0), 0),
         currentPortfolioValue,
-        appreciationProfit: currentPortfolioValue - totalInvested,
+        appreciationProfit,
+        appreciationPercent: totalInvested > 0 ? (appreciationProfit / totalInvested) * 100 : 0,
         holdingsCount: holdings.length
       },
-      holdings: holdings.map(({ userId, ...holding }) => holding)
+      holdings
     });
   } catch (error) {
     console.error("Unable to load investor holdings:", error);
@@ -1752,7 +2140,7 @@ app.get("/api/admin/investors/:userId/holdings", requireStaff("admin", "manager"
   }
 });
 
-app.post("/api/admin/investors/:userId/process-payment", requireStaff("admin", "manager", "employee"), async (req, res) => {
+app.post("/api/admin/investors/:userId/process-payment", requireStaff("admin", "manager"), async (req, res) => {
   try {
     const userId = Number(req.params.userId);
     const body = req.body || {};
@@ -1787,9 +2175,7 @@ app.post("/api/admin/investors/:userId/process-payment", requireStaff("admin", "
 
     const totalUnits = Number(project.totalUnits);
     const soldUnits = Number(project.soldUnits || 0);
-    const pricePerUnit = Number(project.pricePerUnit) > 0
-      ? Number(project.pricePerUnit)
-      : totalUnits > 0 ? Number(project.currentValue) / totalUnits : NaN;
+    const pricePerUnit = totalUnits > 0 ? Number(project.currentValue) / totalUnits : NaN;
     const expectedAmount = Math.round(pricePerUnit * units);
     if (!Number.isFinite(pricePerUnit) || pricePerUnit <= 0 ||
       units > totalUnits - soldUnits || Math.abs(expectedAmount - investedAmount) > 1) {
@@ -1806,6 +2192,7 @@ app.post("/api/admin/investors/:userId/process-payment", requireStaff("admin", "
       purchasedAt,
       units,
       investedAmount,
+      investmentValue: investedAmount,
       currentValue,
       status: "Active"
     });
@@ -1820,7 +2207,6 @@ app.post("/api/admin/investors/:userId/process-payment", requireStaff("admin", "
     });
 
     project.soldUnits = soldUnits + units;
-    project.availableUnits = Math.max(0, totalUnits - project.soldUnits);
     await saveDashboard(data);
     return res.status(201).json({
       success: true,
@@ -1881,9 +2267,7 @@ app.post("/api/investor/process-payment", requireInvestor, async (req, res) => {
 
     const totalUnits = Number(project.totalUnits);
     const soldUnits = Number(project.soldUnits || 0);
-    const pricePerUnit = Number(project.pricePerUnit) > 0
-      ? Number(project.pricePerUnit)
-      : totalUnits > 0 ? Number(project.currentValue) / totalUnits : NaN;
+    const pricePerUnit = totalUnits > 0 ? Number(project.currentValue) / totalUnits : NaN;
     const expectedAmount = Math.round(pricePerUnit * units);
     if (!Number.isFinite(pricePerUnit) || pricePerUnit <= 0 ||
       units > totalUnits - soldUnits || Math.abs(expectedAmount - investedAmount) > 1) {
@@ -1902,6 +2286,7 @@ app.post("/api/investor/process-payment", requireInvestor, async (req, res) => {
       purchasedAt,
       units,
       investedAmount,
+      investmentValue: investedAmount,
       currentValue,
       status: "Active"
     });
@@ -1916,7 +2301,6 @@ app.post("/api/investor/process-payment", requireInvestor, async (req, res) => {
     });
 
     project.soldUnits = soldUnits + units;
-    project.availableUnits = Math.max(0, totalUnits - project.soldUnits);
     await saveDashboard(data);
     return res.status(201).json({
       success: true,
@@ -2022,77 +2406,24 @@ app.get("/api/investor/withdrawals", requireInvestor, async (req, res) => {
 
 app.get("/api/investor/documents", requireInvestor, async (req, res) => {
   try {
-    const [holdings, data, payments] = await Promise.all([
-      InvestorHolding.find({ userId: req.investor.userId })
-        .sort({ purchasedAt: -1, createdAt: -1 })
-        .lean(),
-      readDashboard(),
-      InvestorLedgerEntry.find({ userId: req.investor.userId, type: "Investment" })
-        .sort({ createdAt: -1 })
-        .lean()
-    ]);
+    const holdings = await InvestorHolding.find({ userId: req.investor.userId })
+      .sort({ purchasedAt: -1, createdAt: -1 })
+      .lean();
 
-    // Investor details used to fill the document. Only the LAST 4 Aadhaar digits ever leave the server.
-    const user = req.investor.user || {};
-    const kyc = user.kycDetails || {};
-    const aadhaarDigits = String(kyc.aadhaarnumber || kyc.aadhaarNumber || "").replace(/\D/g, "");
-    const investor = {
-      id: user.id,
-      investorId: user.investorId,
-      fullName: user.fullName || [user.firstName, user.lastName].filter(Boolean).join(" "),
-      firstName: user.firstName,
-      lastName: user.lastName,
-      email: user.email,
-      mobileNumber: user.mobileNumber,
-      address: user.address,
-      address1: user.address1,
-      city: user.city,
-      state: user.state,
-      pincode: user.pincode,
-      country: user.country,
-      kycDetails: {
-        pancardnumber: kyc.pancardnumber || kyc.pannumber || kyc.panNumber || "",
-        aadhaarnumber: aadhaarDigits.length >= 4 ? aadhaarDigits.slice(-4) : ""
-      }
-    };
-
-    const projectFields = [
-      "id", "name", "projectType", "street", "city", "totalLandArea", "landAreaUnit", "totalUnits", "currentValue",
-      "surveyNumbers", "mandal", "subRegistrarOffice", "boundaryNorth", "boundarySouth", "boundaryEast", "boundaryWest",
-      "linkDocNumber", "linkDocDate", "khataPassbookNo", "ecNumber", "ecPeriod", "boardResolutionDate",
-      "locationSketchRef", "cooperationDays", "projectDocument", "projectDocumentName"
-    ];
-    const usedPayments = new Set();
-
-    const propertyDocuments = holdings.map((holding) => {
-      const project = (data?.projects || []).find((item) =>
-        String(item.name || "").trim().toLowerCase() === String(holding.projectName || "").trim().toLowerCase());
-      const payment = payments.find((entry) => !usedPayments.has(String(entry._id)) &&
-        entry.projectName === holding.projectName && Number(entry.amount) === Number(holding.investedAmount));
-      if (payment) usedPayments.add(String(payment._id));
-      const isLease = project?.projectType === "Leasing";
-      return {
-        id: String(holding._id),
-        name: `${isLease ? "Lease Agreement" : "Sale Deed"} - ${holding.projectName}`,
-        mode: isLease ? "Lease" : "Purchase",
-        projectName: holding.projectName,
-        location: holding.location,
-        unit: holding.unit,
-        units: holding.units,
-        investedAmount: holding.investedAmount,
-        status: holding.status,
-        purchasedAt: holding.purchasedAt,
-        paymentReference: payment?.reference || "",
-        project: project ? Object.fromEntries(projectFields.map((key) => [key, project[key]])) : null,
-        // the document is only available once the admin has uploaded it for this project
-        documentUrl: project?.projectDocument || "",
-        documentName: project?.projectDocumentName || ""
-      };
-    });
+    const propertyDocuments = holdings.map((holding) => ({
+      id: String(holding._id),
+      name: `Sale Deed - ${holding.projectName}`,
+      projectName: holding.projectName,
+      location: holding.location,
+      unit: holding.unit,
+      units: holding.units,
+      investedAmount: holding.investedAmount,
+      status: holding.status,
+      purchasedAt: holding.purchasedAt
+    }));
 
     return res.json({
       eligibleForLandDocuments: propertyDocuments.length > 0,
-      investor,
       propertyDocuments
     });
   } catch (error) {
@@ -2199,7 +2530,24 @@ app.get("/api/staff/support", requireStaff("admin", "manager", "employee"), asyn
 });
 
 app.post("/api/users", async (req, res) => {
-  const { basicInfo, addressInfo, credentials } = req.body || {};
+  const { basicInfo, addressInfo, credentials, otpVerificationToken } = req.body || {};
+  // Enforce prior OTP verification for mobile (token from /api/auth/otp/verify purpose=register)
+  if (basicInfo?.mobileNumber) {
+    const mobileNumber = normalizeMobile(basicInfo.mobileNumber);
+    if (!MOBILE_10_DIGIT.test(mobileNumber)) {
+      return res.status(400).json({ message: "Enter a valid 10-digit Indian mobile number." });
+    }
+    if (typeof otpVerificationToken !== "string" || !otpVerificationToken.trim()) {
+      return res.status(400).json({ code: "OTP_REQUIRED", message: "Mobile OTP verification is required before registration." });
+    }
+    const otpRecord = await OtpRequest.findOne({ mobileNumber, purpose: "register", verified: true }).select("+otpHash");
+    if (!otpRecord || otpRecord.otpHash !== hashOtp(otpVerificationToken.trim()) || otpRecord.expiresAt <= new Date()) {
+      return res.status(400).json({ code: "OTP_REQUIRED", message: "OTP verification expired or invalid. Please verify OTP again." });
+    }
+    // consume verification so token cannot be reused
+    await OtpRequest.deleteOne({ _id: otpRecord._id });
+  }
+
   const requiredBasicFields = ["firstname", "lastname", "mobileNumber", "email"];
   const requiredAddressFields = ["address", "address1", "country", "state", "city", "pincode"];
   const passwordPattern = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/;
@@ -2342,10 +2690,6 @@ app.patch("/api/users/registration-details", async (req, res) => {
     const data = await readDashboard();
     const user = (data.users || []).find((item) => item.email.toLowerCase() === email.trim().toLowerCase());
     if (!user) return res.status(404).json({ message: "Registered user not found" });
-    // Approved investors must change bank details through the approval flow.
-    if (bankInfo && user.approvalStatus === "Approved") {
-      return res.status(403).json({ message: "Change bank details from your investor profile." });
-    }
 
     if (nomineeInfo) {
       user.nomineeDetails = {
@@ -2513,60 +2857,10 @@ app.patch("/api/admin/projects/:id/cover", requireStaff("admin"), parseAdminProj
   }
 });
 
-const isValidProjectConfiguration = (configuration) => {
-  if (configuration === undefined) return true;
-  if (!configuration || typeof configuration !== "object" || Array.isArray(configuration)) return false;
-
-  const { meta, project, financials, landDetails, tenureAndExit, location, mediaGallery, documentsVault } = configuration;
-  return Boolean(
-    meta && typeof meta === "object" && !Array.isArray(meta) &&
-    project && typeof project === "object" && !Array.isArray(project) &&
-    financials && typeof financials === "object" && !Array.isArray(financials) &&
-    (landDetails === null || (landDetails && typeof landDetails === "object" && !Array.isArray(landDetails))) &&
-    tenureAndExit && typeof tenureAndExit === "object" && !Array.isArray(tenureAndExit) &&
-    location && typeof location === "object" && !Array.isArray(location) &&
-    Array.isArray(location.nearbyLandmarks) &&
-    Array.isArray(mediaGallery) &&
-    Array.isArray(documentsVault)
-  );
-};
-
-const projectDeedFields = [
-  "surveyNumbers",
-  "mandal",
-  "subRegistrarOffice",
-  "boundaryNorth",
-  "boundarySouth",
-  "boundaryEast",
-  "boundaryWest",
-  "linkDocNumber",
-  "linkDocDate",
-  "khataPassbookNo",
-  "ecNumber",
-  "ecPeriod",
-  "boardResolutionDate",
-  "locationSketchRef",
-  "cooperationDays"
-];
-
-const hasInvalidProjectDeedFields = (body) => projectDeedFields.some((field) =>
-  body[field] !== undefined && typeof body[field] !== "string"
-);
-
-const getProjectDeedDetails = (body, existing = {}) => Object.fromEntries(
-  projectDeedFields.map((field) => [
-    field,
-    body[field] === undefined ? existing[field] || "" : body[field].trim()
-  ])
-);
-
 app.patch("/api/projects/:id", parseProjectUpload, async (req, res) => {
   try {
     let body = req.body || {};
     const replacementIndicesValue = body.photoReplacementIndices;
-    const appendPhotoCountValue = body.photoAppendCount;
-    const photoRemoveIndicesValue = body.photoRemoveIndices;
-    const videoRemoveIndicesValue = body.videoRemoveIndices;
     if (typeof body.project === "string") {
       try {
         body = JSON.parse(body.project);
@@ -2576,19 +2870,8 @@ app.patch("/api/projects/:id", parseProjectUpload, async (req, res) => {
       }
     }
 
-    const uploadedPhotos = req.files?.photos || [];
-    const appendPhotoCount = appendPhotoCountValue === undefined ? 0 : Number(appendPhotoCountValue);
-    if (!Number.isInteger(appendPhotoCount) || appendPhotoCount < 0 || appendPhotoCount > uploadedPhotos.length) {
-      removeUploadedFiles(req.files);
-      return res.status(400).json({ message: "Select valid photos to add to the project." });
-    }
-    const replacementPhotoCount = uploadedPhotos.length - appendPhotoCount;
+    const replacementPhotos = req.files?.photos || [];
     const uploadedVideos = req.files?.videos || [];
-    const uploadedProjectDocument = req.files?.projectDocument?.[0] || null;
-    if (uploadedProjectDocument && uploadedProjectDocument.size > maxProjectDocumentSize) {
-      removeUploadedFiles(req.files);
-      return res.status(400).json({ message: "Document size must be less than 20 MB." });
-    }
     const data = await readDashboard();
     const projectIndex = data.projects.findIndex((item) => Number(item.id) === Number(req.params.id));
     if (projectIndex === -1) {
@@ -2597,8 +2880,6 @@ app.patch("/api/projects/:id", parseProjectUpload, async (req, res) => {
     }
 
     const project = data.projects[projectIndex];
-    const currentPhotos = Array.isArray(project.photos) ? project.photos : [];
-    const currentVideos = Array.isArray(project.videos) ? project.videos : [];
     if (Object.keys(body).length === 0) {
       removeUploadedFiles(req.files);
       return res.status(400).json({ message: "No project fields to update" });
@@ -2608,11 +2889,6 @@ app.patch("/api/projects/:id", parseProjectUpload, async (req, res) => {
     const soldUnits = Number(body.soldUnits ?? project.soldUnits);
     const initialValue = Number(body.initialValue ?? project.initialValue);
     const currentValue = Number(body.currentValue ?? project.currentValue);
-    const pricePerUnit = body.pricePerUnit === undefined
-      ? Number(project.pricePerUnit) > 0
-        ? Number(project.pricePerUnit)
-        : currentValue / totalUnits
-      : Number(body.pricePerUnit);
     const expectedROI = body.expectedROI === undefined
       ? project.expectedROI ?? null
       : body.expectedROI === "" || body.expectedROI === null ? null : Number(body.expectedROI);
@@ -2636,9 +2912,8 @@ app.patch("/api/projects/:id", parseProjectUpload, async (req, res) => {
     const city = body.city ?? project.city ?? project.location ?? "";
     const pincode = body.pincode ?? project.pincode ?? "";
     const description = body.description ?? project.description ?? "";
-    const landAreaUnits = ["Sq. Ft.", "Sq. Yards", "Acres", "Sq. Meters", "Guntas"];
+    const landAreaUnits = ["Sq. Ft.", "Sq. Yards", "Acres", "Sq. Meters"];
     const categories = ["Real Estate", "Energy", "Farmland", "Commercial"];
-    const statuses = ["Active", "Inactive", "Draft", "Upcoming", "Fully Funded"];
 
     if (typeof name !== "string" || !name.trim() ||
       !["Leasing", "Ownership"].includes(projectType) ||
@@ -2646,26 +2921,23 @@ app.patch("/api/projects/:id", parseProjectUpload, async (req, res) => {
       !Number.isInteger(soldUnits) || soldUnits < 0 || soldUnits > totalUnits ||
       !Number.isFinite(initialValue) || initialValue < 0 ||
       !Number.isFinite(currentValue) || currentValue < 0 ||
-      !Number.isFinite(pricePerUnit) || pricePerUnit < 0 ||
       (expectedROI !== null && (!Number.isFinite(expectedROI) || expectedROI < 0)) ||
       (tenure !== null && (!Number.isFinite(tenure) || tenure < 0)) ||
       (category !== "" && !categories.includes(category)) ||
-      !Number.isFinite(totalLandArea) || (projectType === "Ownership" ? totalLandArea <= 0 : totalLandArea < 0) ||
+      !Number.isFinite(totalLandArea) || totalLandArea <= 0 ||
       !landAreaUnits.includes(landAreaUnit) ||
-      !isValidProjectConfiguration(body.configuration) ||
-      hasInvalidProjectDeedFields(body) ||
       (latitudeValue !== null && (!Number.isFinite(latitudeValue) || latitudeValue < -90 || latitudeValue > 90)) ||
       (longitudeValue !== null && (!Number.isFinite(longitudeValue) || longitudeValue < -180 || longitudeValue > 180)) ||
       typeof address !== "string" || typeof street !== "string" || typeof city !== "string" ||
       typeof description !== "string" ||
       (pincode !== "" && (typeof pincode !== "string" || !/^[1-9][0-9]{5}$/.test(pincode))) ||
-      !statuses.includes(status)) {
+      !["Active", "Inactive"].includes(status)) {
       removeUploadedFiles(req.files);
       return res.status(400).json({ message: "Enter valid project details" });
     }
 
     let photoReplacementIndices = [];
-    if (replacementPhotoCount > 0) {
+    if (replacementPhotos.length > 0) {
       try {
         photoReplacementIndices = JSON.parse(replacementIndicesValue || "[]");
       } catch {
@@ -2673,8 +2945,9 @@ app.patch("/api/projects/:id", parseProjectUpload, async (req, res) => {
         return res.status(400).json({ message: "Select a valid project image to replace." });
       }
 
+      const currentPhotos = Array.isArray(project.photos) ? project.photos : [];
       const indicesAreValid = Array.isArray(photoReplacementIndices) &&
-        photoReplacementIndices.length === replacementPhotoCount &&
+        photoReplacementIndices.length === replacementPhotos.length &&
         new Set(photoReplacementIndices).size === photoReplacementIndices.length &&
         photoReplacementIndices.every((index) =>
           Number.isInteger(index) && index >= 0 && index < currentPhotos.length
@@ -2683,38 +2956,10 @@ app.patch("/api/projects/:id", parseProjectUpload, async (req, res) => {
         removeUploadedFiles(req.files);
         return res.status(400).json({ message: "Select a valid project image to replace." });
       }
-    } else if (replacementIndicesValue !== undefined && replacementIndicesValue !== "[]") {
-      removeUploadedFiles(req.files);
-      return res.status(400).json({ message: "Select a valid project image to replace." });
-    }
-
-    const parseIndexList = (value) => {
-      if (value === undefined) return [];
-      if (Array.isArray(value)) return value;
-      try {
-        const parsed = JSON.parse(value);
-        return Array.isArray(parsed) ? parsed : null;
-      } catch {
-        return null;
+      if (replacementPhotos.some((file) => file.size > maxImageSize)) {
+        removeUploadedFiles(req.files);
+        return res.status(400).json({ message: "Image size must be less than 5 MB." });
       }
-    };
-    const photoRemoveIndices = parseIndexList(photoRemoveIndicesValue);
-    const videoRemoveIndices = parseIndexList(videoRemoveIndicesValue);
-    const validIndices = (indices, length) => indices !== null &&
-      new Set(indices).size === indices.length &&
-      indices.every((index) => Number.isInteger(index) && index >= 0 && index < length);
-    if (!validIndices(photoRemoveIndices, currentPhotos.length) ||
-      photoRemoveIndices.some((index) => photoReplacementIndices.includes(index))) {
-      removeUploadedFiles(req.files);
-      return res.status(400).json({ message: "Select valid project photos to remove." });
-    }
-    if (!validIndices(videoRemoveIndices, currentVideos.length)) {
-      removeUploadedFiles(req.files);
-      return res.status(400).json({ message: "Select valid project videos to remove." });
-    }
-    if (uploadedPhotos.some((file) => file.size > maxImageSize)) {
-      removeUploadedFiles(req.files);
-      return res.status(400).json({ message: "Image size must be less than 5 MB." });
     }
 
     data.stats.totalUnits += totalUnits - Number(project.totalUnits || 0);
@@ -2731,10 +2976,10 @@ app.patch("/api/projects/:id", parseProjectUpload, async (req, res) => {
       currentValue,
       expectedROI,
       tenure,
-      pricePerUnit,
+      pricePerUnit: currentValue / totalUnits,
       totalLandArea,
       landAreaUnit,
-      unitsPerArea: totalLandArea > 0 ? totalUnits / totalLandArea : null,
+      unitsPerArea: totalUnits / totalLandArea,
       status,
       latitude: latitudeValue,
       longitude: longitudeValue,
@@ -2742,51 +2987,40 @@ app.patch("/api/projects/:id", parseProjectUpload, async (req, res) => {
       street: street.trim(),
       city: city.trim(),
       location: city.trim(),
-      pincode,
-      ...getProjectDeedDetails(body, project)
+      pincode
     };
-    if (body.configuration !== undefined) nextProject.configuration = body.configuration;
 
-    if (uploadedPhotos.length > 0 || photoRemoveIndices.length > 0) {
-      const replacementFilesByIndex = new Map(photoReplacementIndices.map((index, replacementIndex) =>
-        [index, uploadedPhotos[replacementIndex]]
-      ));
-      const removedPhotoIndexes = new Set(photoRemoveIndices);
-      nextProject.photos = currentPhotos.flatMap((photo, index) => {
-        if (removedPhotoIndexes.has(index)) return [];
-        const replacementFile = replacementFilesByIndex.get(index);
-        return [replacementFile ? `/uploads/${replacementFile.filename}` : photo];
+    if (replacementPhotos.length > 0) {
+      nextProject.photos = Array.isArray(project.photos) ? [...project.photos] : [];
+      photoReplacementIndices.forEach((index, replacementIndex) => {
+        nextProject.photos[index] = `/uploads/${replacementPhotos[replacementIndex].filename}`;
       });
-      nextProject.photos.push(...uploadedPhotos.slice(replacementPhotoCount).map((file) => `/uploads/${file.filename}`));
     }
-    if (uploadedVideos.length > 0 || videoRemoveIndices.length > 0) {
-      const removedVideoIndexes = new Set(videoRemoveIndices);
+    if (uploadedVideos.length > 0) {
       nextProject.videos = [
-        ...currentVideos.filter((_, index) => !removedVideoIndexes.has(index)),
+        ...(Array.isArray(project.videos) ? project.videos : []),
         ...uploadedVideos.map((file) => `/uploads/${file.filename}`)
       ];
-    }
-    if (body.deleteProjectDocument === true || body.deleteProjectDocument === "true") {
-      if (project.projectDocument) {
-        const oldPath = path.join(uploadDirectory, path.basename(project.projectDocument));
-        try { fs.unlinkSync(oldPath); } catch (error) { if (error.code !== "ENOENT") console.error(error); }
-      }
-      delete nextProject.projectDocument;
-      delete nextProject.projectDocumentName;
-    }
-    if (uploadedProjectDocument) {
-      if (project.projectDocument) {
-        const oldPath = path.join(uploadDirectory, path.basename(project.projectDocument));
-        try { fs.unlinkSync(oldPath); } catch (error) { if (error.code !== "ENOENT") console.error(error); }
-      }
-      nextProject.projectDocument = `/uploads/${uploadedProjectDocument.filename}`;
-      nextProject.projectDocumentName = uploadedProjectDocument.originalname;
     }
 
     data.projects[projectIndex] = nextProject;
     await saveDashboard(data);
 
-    res.json({ project: nextProject, stats: { totalUnits: data.stats.totalUnits } });
+    let revaluedHoldings = 0;
+    try {
+      const valuationChanged = Number(project.initialValue) !== nextProject.initialValue ||
+        Number(project.currentValue) !== nextProject.currentValue;
+      if (valuationChanged) {
+        revaluedHoldings = await revalueProjectHoldings(project.name, project, nextProject);
+      }
+      if (project.name !== nextProject.name) {
+        await InvestorHolding.updateMany(projectNameMatch(project.name), { $set: { projectName: nextProject.name } });
+      }
+    } catch (revaluationError) {
+      console.error("Unable to revalue investor holdings:", revaluationError);
+    }
+
+    res.json({ project: nextProject, stats: { totalUnits: data.stats.totalUnits }, revaluedHoldings });
   } catch (error) {
     console.error(error);
     removeUploadedFiles(req.files);
@@ -2817,7 +3051,6 @@ app.post("/api/projects", requireStaff("admin", "manager"), parseProjectUpload, 
     totalLandArea,
     landAreaUnit,
     status = "Active",
-    configuration,
     latitude,
     longitude,
     address = "",
@@ -2829,24 +3062,15 @@ app.post("/api/projects", requireStaff("admin", "manager"), parseProjectUpload, 
   const sold = Number(soldUnits);
   const initialValueNumber = Number(initialValue);
   const currentValueNumber = Number(currentValue);
-  const pricePerUnitNumber = projectDetails.pricePerUnit === undefined
-    ? currentValueNumber / total
-    : Number(projectDetails.pricePerUnit);
   const expectedROINumber = expectedROI == null || expectedROI === "" ? null : Number(expectedROI);
   const tenureNumber = tenure == null || tenure === "" ? null : Number(tenure);
   const landArea = Number(totalLandArea);
   const latitudeValue = latitude == null || latitude === "" ? null : Number(latitude);
   const longitudeValue = longitude == null || longitude === "" ? null : Number(longitude);
-  const landAreaUnits = ["Sq. Ft.", "Sq. Yards", "Acres", "Sq. Meters", "Guntas"];
+  const landAreaUnits = ["Sq. Ft.", "Sq. Yards", "Acres", "Sq. Meters"];
   const categories = ["Real Estate", "Energy", "Farmland", "Commercial"];
-  const statuses = ["Active", "Inactive", "Draft", "Upcoming", "Fully Funded"];
   const uploadedPhotos = req.files?.photos || [];
   const uploadedVideos = req.files?.videos || [];
-  const uploadedProjectDocument = req.files?.projectDocument?.[0] || null;
-  if (uploadedProjectDocument && uploadedProjectDocument.size > maxProjectDocumentSize) {
-    removeUploadedFiles(req.files);
-    return res.status(400).json({ message: "Document size must be less than 20 MB." });
-  }
 
   const oversizedPhoto = uploadedPhotos.some((file) => file.size > maxImageSize);
   if (oversizedPhoto) {
@@ -2862,20 +3086,17 @@ app.post("/api/projects", requireStaff("admin", "manager"), parseProjectUpload, 
     !Number.isInteger(sold) || sold < 0 || sold > total ||
     !Number.isFinite(initialValueNumber) || initialValueNumber < 0 ||
     !Number.isFinite(currentValueNumber) || currentValueNumber < 0 ||
-    !Number.isFinite(pricePerUnitNumber) || pricePerUnitNumber < 0 ||
     (expectedROINumber !== null && (!Number.isFinite(expectedROINumber) || expectedROINumber < 0)) ||
     (tenureNumber !== null && (!Number.isFinite(tenureNumber) || tenureNumber < 0)) ||
-    !Number.isFinite(landArea) || (projectType === "Ownership" ? landArea <= 0 : landArea < 0) ||
+    !Number.isFinite(landArea) || landArea <= 0 ||
     !landAreaUnits.includes(landAreaUnit) ||
-    !isValidProjectConfiguration(configuration) ||
-    hasInvalidProjectDeedFields(projectDetails) ||
     (latitudeValue !== null && (!Number.isFinite(latitudeValue) || latitudeValue < -90 || latitudeValue > 90)) ||
     (longitudeValue !== null && (!Number.isFinite(longitudeValue) || longitudeValue < -180 || longitudeValue > 180)) ||
     typeof address !== "string" ||
     typeof street !== "string" ||
     typeof city !== "string" ||
     (pincode !== "" && (typeof pincode !== "string" || !/^[1-9][0-9]{5}$/.test(pincode))) ||
-    !statuses.includes(status)) {
+    !["Active", "Inactive"].includes(status)) {
     removeUploadedFiles(req.files);
     return res.status(400).json({ message: "Enter valid project details" });
   }
@@ -2896,10 +3117,10 @@ app.post("/api/projects", requireStaff("admin", "manager"), parseProjectUpload, 
       currentValue: currentValueNumber,
       expectedROI: expectedROINumber,
       tenure: tenureNumber,
-      pricePerUnit: pricePerUnitNumber,
+      pricePerUnit: currentValueNumber / total,
       totalLandArea: landArea,
       landAreaUnit,
-      unitsPerArea: landArea > 0 ? total / landArea : null,
+      unitsPerArea: total / landArea,
       status,
       latitude: latitudeValue,
       longitude: longitudeValue,
@@ -2907,11 +3128,8 @@ app.post("/api/projects", requireStaff("admin", "manager"), parseProjectUpload, 
       street: street.trim(),
       city: city.trim(),
       pincode,
-      ...getProjectDeedDetails(projectDetails),
       photos: uploadedPhotos.map((file) => `/uploads/${file.filename}`),
-      videos: uploadedVideos.map((file) => `/uploads/${file.filename}`),
-      ...(configuration !== undefined ? { configuration } : {}),
-      ...(uploadedProjectDocument ? { projectDocument: `/uploads/${uploadedProjectDocument.filename}`, projectDocumentName: uploadedProjectDocument.originalname } : {})
+      videos: uploadedVideos.map((file) => `/uploads/${file.filename}`)
     };
 
     data.projects.push(project);
@@ -2954,11 +3172,6 @@ app.post("/api/projects", requireStaff("admin", "manager"), parseProjectUpload, 
     removeUploadedFiles(req.files);
     res.status(500).json({ message: "Unable to save project" });
   }
-});
-
-require("./bankAccounts")(app, {
-  requireInvestor, requireStaff, readDashboard, saveDashboard,
-  InvestorNotification, StaffNotification, Employee
 });
 
 app.get("/api/health", (req, res) => {

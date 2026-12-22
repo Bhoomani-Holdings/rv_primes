@@ -51,17 +51,6 @@ export const processInvestorSelfPayment = (payload) => request("/investor/proces
   body: JSON.stringify(payload)
 });
 
-export const getInvestorBankAccounts = () => request("/investor/bank-accounts");
-export const saveInvestorBankAccount = (account, id) => request(`/investor/bank-accounts${id ? `/${id}` : ""}`, {
-  method: id ? "PATCH" : "POST",
-  body: JSON.stringify(account)
-});
-export const setInvestorBankPriority = (id, priority) => request(`/investor/bank-accounts/${id}/priority`, {
-  method: "PATCH",
-  body: JSON.stringify({ priority })
-});
-export const deleteInvestorBankAccount = (id) => request(`/investor/bank-accounts/${id}`, { method: "DELETE" });
-
 export const investorDocumentUrl = (url) => {
   if (!url) return "";
   return apiAssetUrl(url);

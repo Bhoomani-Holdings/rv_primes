@@ -166,24 +166,3 @@
   /* tables with many narrow columns (payment schedule, annexure) */
   .docx-tr:not([data-cols="4"]) > .docx-td { padding: 3px 2px; font-size: .88em; }
 }
-
-
-.doc-upload-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 12px 0 2px; }
-.doc-upload-button { display: inline-flex; align-items: center; cursor: pointer; }
-.doc-upload-button input { display: none; }
-.doc-upload-actions small { color: #64748b; overflow-wrap: anywhere; }
-
-
-/* ---- investor view: uploaded document + side section with the investor's filled details ---- */
-.doc-viewer { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 14px; align-items: start; }
-.doc-viewer-main { min-width: 0; }
-.doc-pdf-frame { width: 100%; height: min(70vh, 720px); border: 1px solid #dce2e9; border-radius: 6px; background: #fff; }
-.doc-viewer-side { position: sticky; top: 8px; display: grid; gap: 8px; padding: 12px; border: 1px solid #dce2e9; border-radius: 6px; background: #f7f9fc; min-width: 0; }
-.doc-viewer-side h4 { margin: 0; color: #202b38; font-size: 13px; text-transform: uppercase; letter-spacing: .05em; }
-.doc-viewer-side dl { display: grid; gap: 6px; margin: 0; }
-.doc-viewer-side dt { color: #5b6879; font-size: 11px; font-weight: 700; text-transform: uppercase; }
-.doc-viewer-side dd { margin: 0; color: #202b38; font-size: 13px; overflow-wrap: anywhere; }
-@media (max-width: 860px) {
-  .doc-viewer { grid-template-columns: minmax(0, 1fr); }
-  .doc-viewer-side { position: static; order: -1; }
-}

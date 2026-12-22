@@ -19,44 +19,7 @@
   font-size: 20px;
 }
 
-.users-heading-text {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 4px 14px;
-}
-
-.users-add-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 40px;
-  padding: 9px 16px;
-  border: 0;
-  border-radius: 8px;
-  background: #155ac7;
-  color: #fff;
-  font-size: 14px;
-  font-weight: 600;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background 0.15s ease;
-}
-
-.users-add-button:hover { background: #0f4aa8; }
-
-.users-add-button:focus-visible {
-  outline: 2px solid #155ac7;
-  outline-offset: 2px;
-}
-
-.users-add-button span {
-  font-size: 18px;
-  line-height: 1;
-}
-
-.users-heading-text span,
+.users-heading span,
 .users-empty {
   color: #647184;
   font-size: 14px;
@@ -139,28 +102,4 @@
   .users-content {
     padding: 14px;
   }
-
-  .users-heading {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .users-add-button {
-    width: 100%;
-  }
 }
-
-.users-card td.users-id { color: #155ac7; font-weight: 600; }
-
-.id-chip {
-  display: inline-block;
-  padding: 3px 10px;
-  border-radius: 999px;
-  color: #155ac7;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
-}
-.id-chip:hover { background: #e8f0ff; color: #0b3d91; text-decoration: underline; }
-.id-chip:active, .id-chip.is-selected { background: #155ac7; color: #fff; text-decoration: none; box-shadow: 0 0 0 3px rgba(21, 90, 199, 0.25); }
-tr:focus-visible .id-chip { background: #155ac7; color: #fff; }

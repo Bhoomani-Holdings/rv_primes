@@ -13,7 +13,7 @@ export const checkUserEmail = async (email) => {
   return result.available;
 };
 
-export const createUser = async (basicInfo, addressInfo, credentials) => {
+export const createUser = async (basicInfo, addressInfo, credentials, otpVerificationToken) => {
   const registrationDetails = {
     firstname: basicInfo.firstname,
     lastname: basicInfo.lastname,
@@ -27,10 +27,19 @@ export const createUser = async (basicInfo, addressInfo, credentials) => {
   const response = await fetch(`${API_URL}/users`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ basicInfo: registrationDetails, addressInfo, credentials })
+    body: JSON.stringify({
+      basicInfo: registrationDetails,
+      addressInfo,
+      credentials,
+      otpVerificationToken
+    })
   });
   const result = await response.json();
-  if (!response.ok) throw new Error(result.message || "Unable to save user");
+  if (!response.ok) {
+    const error = new Error(result.message || "Unable to save user");
+    error.code = result.code;
+    throw error;
+  }
   return result;
 };
 
@@ -63,22 +72,6 @@ export const updateUserApprovalStatus = async (userId, approvalStatus) => {
   const result = await response.json();
   if (!response.ok) throw new Error(result.message || "Unable to update user status");
   return result;
-};
-
-export const updateStaffUser = async (userId, userDetails) => {
-  const session = JSON.parse(sessionStorage.getItem("adminSession") || sessionStorage.getItem("employeeSession") || "null");
-  if (!session?.accessToken) throw new Error("Your staff session is missing. Sign in again.");
-  const response = await fetch(`${API_URL}/admin/users/${userId}`, {
-    method: "PATCH",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${session.accessToken}`
-    },
-    body: JSON.stringify(userDetails)
-  });
-  const result = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(result.message || "Unable to update user details");
-  return result.user;
 };
 
 export const updateUserRegistrationDetails = async (email, nomineeInfo, bankInfo) => {

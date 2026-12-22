@@ -26,7 +26,6 @@ import {
   getInvestorWithdrawals,
   markInvestorNotificationsRead
 } from "../../../services/investorService";
-import DocumentTemplate from "../../../components/DocumentTemplate/DocumentTemplate";
 import "./InvestorPortalPages.css";
 
 const pageDetails = {
@@ -53,7 +52,7 @@ const pageDetails = {
   },
   documents: {
     title: "Documents",
-    description: "Property documents for the projects you bought or leased, filled with your details.",
+    description: "Access KYC files saved to your investor profile.",
     icon: FiFileText
   },
   notifications: {
@@ -378,20 +377,19 @@ function InvestorPortalPage({ page }) {
             <div className="investor-portal__panel-heading">
               <div>
                 <h2>Property documents</h2>
-                <p>Project documents for properties you bought or leased, filled with your investor details</p>
+                <p>Sale deed templates for properties you own (from project records)</p>
               </div>
             </div>
             {(data?.propertyDocuments || []).length === 0
               ? (
                 <div className="investor-portal__empty">
-                  No property documents yet. After you buy or lease a project and complete payment, its document appears here with your details filled in.
+                  No property documents yet. After you complete payment for a project, the related sale deed template appears here.
                 </div>
               )
               : (
                 <div className="investor-portal__property-doc-list">
-                  {data.propertyDocuments.map((doc, index) => (
-                    <div className="investor-portal__property-doc-item" key={doc.id}>
-                    <article className="investor-portal__property-doc">
+                  {data.propertyDocuments.map((doc) => (
+                    <article className="investor-portal__property-doc" key={doc.id}>
                       <div className="investor-portal__property-doc-icon" aria-hidden="true">DOCX</div>
                       <div className="investor-portal__property-doc-body">
                         <h3>{doc.name}</h3>
@@ -401,34 +399,16 @@ function InvestorPortalPage({ page }) {
                           {doc.unit ? ` · ${doc.unit}` : ""}
                         </p>
                         <ul>
-                          <li><span>Type</span><strong>{doc.mode}</strong></li>
-                          <li><span>Units</span><strong>{doc.units}</strong></li>
+                          <li><span>Units owned</span><strong>{doc.units}</strong></li>
                           <li><span>Invested</span><strong>{formatCurrency(doc.investedAmount)}</strong></li>
                           <li><span>Status</span><strong>{doc.status}</strong></li>
                           <li><span>Purchased</span><strong>{formatDate(doc.purchasedAt)}</strong></li>
                         </ul>
                         <p className="investor-portal__property-doc-note">
-                          Document uploaded for this project, filled with your investor profile and payment details.
+                          Sale Deed — Bhoomani Holdings template filled from the project details recorded in the admin dashboard and your investor profile.
                         </p>
                       </div>
                     </article>
-                    {doc.documentUrl
-                      ? (
-                        <DocumentTemplate
-                          title={doc.name}
-                          readOnly
-                          showInvestor={false}
-                          defaultOpen={index === 0}
-                          project={doc.project || {}}
-                          holding={doc}
-                          investor={data.investor}
-                          documentUrl={doc.documentUrl}
-                          documentName={doc.documentName}
-                          fileName={doc.name.replace(/[^A-Za-z0-9 _-]/g, "").trim().replace(/ +/g, "_")}
-                        />
-                      )
-                      : <p className="investor-portal__property-doc-note">The {doc.mode.toLowerCase()} document for this project has not been uploaded yet. It will appear here, filled with your details, as soon as it is added.</p>}
-                    </div>
                   ))}
                 </div>
               )}

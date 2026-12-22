@@ -1,10 +1,13 @@
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { FiBell, FiMenu, FiX } from "react-icons/fi";
 import UniversalSearch from "../UniversalSearch/UniversalSearch";
 import { apiAssetUrl } from "../../config/api";
+import { ROUTES } from "../../routes/routesPath";
 import "./TopHeader.css";
 
 function TopHeader({ user, role = "admin", notificationCount = 0, mobileMenuOpen = false, onMenuClick, onNotificationsClick }) {
+  const navigate = useNavigate();
   const [profile, setProfile] = useState(() => {
     try {
       return JSON.parse(localStorage.getItem("adminProfile") || "{}");
@@ -44,7 +47,15 @@ function TopHeader({ user, role = "admin", notificationCount = 0, mobileMenuOpen
             {mobileMenuOpen ? <FiX aria-hidden="true" /> : <FiMenu aria-hidden="true" />}
           </button>
         )}
-        <div className="mobile-title">Bhoomani Holdings</div>
+        <button
+          type="button"
+          className="mobile-title mobile-title-link"
+          onClick={() => navigate(ROUTES.HOME)}
+          aria-label="Go to home page"
+          title="Go to home page"
+        >
+          Bhoomani Holdings
+        </button>
       </div>
 
       <UniversalSearch role={role} />

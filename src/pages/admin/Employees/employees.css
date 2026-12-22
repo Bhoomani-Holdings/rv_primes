@@ -737,17 +737,3 @@
     min-width: 1100px;
   }
 }
-
-.employees-id, td.employees-id { color: #155ac7 !important; font-weight: 600; }
-
-.id-chip {
-  display: inline-block;
-  padding: 3px 10px;
-  border-radius: 999px;
-  color: #155ac7;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
-}
-.id-chip:hover { background: #e8f0ff; color: #0b3d91; text-decoration: underline; }
-.id-chip:active, .id-chip.is-selected { background: #155ac7; color: #fff; text-decoration: none; box-shadow: 0 0 0 3px rgba(21, 90, 199, 0.25); }

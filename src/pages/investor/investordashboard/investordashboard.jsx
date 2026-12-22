@@ -16,6 +16,7 @@ import {
   FiTrendingUp,
 } from 'react-icons/fi';
 import { getProjects } from '../../../services/dashboardService';
+import { getInvestorInvestments } from '../../../services/investorService';
 import { apiAssetUrl } from '../../../config/api';
 import { ROUTES } from '../../../routes/routesPath';
 import realEstateImg from '../../../assets/ecosystem/real-estate.jpg';
@@ -45,15 +46,30 @@ const getProjectImage = (project) => {
   return (photo && apiAssetUrl(photo)) || projectFallbackImages[project.category] || realEstateImg;
 };
 
-function MetricCard({ label, value, note, icon: Icon, tone }) {
-  return (
-    <article className={`investor-dashboard__metric investor-dashboard__tone-${tone}`}>
+function MetricCard({ label, value, note, icon: Icon, tone, to }) {
+  const className = `investor-dashboard__metric investor-dashboard__tone-${tone}${to ? " is-clickable" : ""}`;
+  const body = (
+    <>
       <div className="investor-dashboard__metric-heading">
         <span>{label}</span>
         <Icon aria-hidden="true" />
       </div>
       <strong>{value}</strong>
       <small>{note}</small>
+    </>
+  );
+
+  if (to) {
+    return (
+      <Link className={className} to={to} aria-label={`View ${label} in My Investments`}>
+        {body}
+      </Link>
+    );
+  }
+
+  return (
+    <article className={className}>
+      {body}
     </article>
   );
 }
@@ -159,6 +175,7 @@ export default function InvestorDashboard({ projectOnly = false }) {
   const [loadingProjects, setLoadingProjects] = useState(true);
   const [projectsError, setProjectsError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
+  const [portfolio, setPortfolio] = useState(null);
 
   useEffect(() => {
     try {
@@ -167,6 +184,16 @@ export default function InvestorDashboard({ projectOnly = false }) {
       console.error('Unable to read investor session:', error);
       setInvestor(null);
     }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    getInvestorInvestments()
+      .then((response) => {
+        if (active && response?.summary) setPortfolio(response.summary);
+      })
+      .catch(() => {});
+    return () => { active = false; };
   }, []);
 
   useEffect(() => {
@@ -197,10 +224,32 @@ export default function InvestorDashboard({ projectOnly = false }) {
   const firstName = fullName ? fullName.split(/\s+/)[0] : '';
   const investorId = investor?.investorId || investor?.id;
   const kycStatus = typeof investor?.kycStatus === 'string' ? investor.kycStatus.trim() : '';
+  const inr = (amount) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(Number(amount) || 0);
   const metrics = [
-    { label: 'Total Investment', note: 'Investor data unavailable', icon: FiDollarSign, tone: 'blue' },
-    { label: 'Portfolio Value', note: 'Investor data unavailable', icon: FiBriefcase, tone: 'purple' },
-    { label: 'Appreciation', note: 'Investor data unavailable', icon: FiTrendingUp, tone: 'green' },
+    {
+      label: 'Total Investment',
+      value: portfolio ? inr(portfolio.totalInvested) : undefined,
+      note: portfolio ? 'At current project pricing' : 'Investor data unavailable',
+      icon: FiDollarSign,
+      tone: 'blue',
+      to: ROUTES.INVESTOR_INVESTMENTS,
+    },
+    {
+      label: 'Portfolio Value',
+      value: portfolio ? inr(portfolio.currentPortfolioValue) : undefined,
+      note: portfolio ? `${portfolio.holdingsCount} holdings` : 'Investor data unavailable',
+      icon: FiBriefcase,
+      tone: 'purple',
+      to: ROUTES.INVESTOR_INVESTMENTS,
+    },
+    {
+      label: 'Appreciation',
+      value: portfolio ? inr(portfolio.appreciationProfit) : undefined,
+      note: portfolio ? `${Number(portfolio.appreciationPercent || 0).toFixed(1)}% on investment` : 'Investor data unavailable',
+      icon: FiTrendingUp,
+      tone: 'green',
+      to: ROUTES.INVESTOR_INVESTMENTS,
+    },
     { label: 'Earnings Received', note: 'Investor data unavailable', icon: FiActivity, tone: 'green' },
     { label: 'Pending Earnings', note: 'Investor data unavailable', icon: FiCalendar, tone: 'orange' },
     { label: 'Wallet Balance', note: 'Investor data unavailable', icon: FiCreditCard, tone: 'blue' },
