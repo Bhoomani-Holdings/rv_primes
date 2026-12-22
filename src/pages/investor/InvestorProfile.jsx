@@ -1,8 +1,4 @@
-import { useState } from "react";
-import ProfilePictureUpload from "../../components/ProfilePictureUpload";
-import { uploadInvestorProfilePicture } from "../../services/investorService";
 import RoleProfile from "../../components/RoleProfile/RoleProfile";
-import BankAccounts from "../../components/BankAccounts/BankAccounts";
 
 const readInvestorSession = () => {
   try {
@@ -18,14 +14,7 @@ const formatAddress = (investor) =>
     .join(", ");
 
 export default function InvestorProfile() {
-  const [investor, setInvestor] = useState(readInvestorSession);
-
-  const handlePictureUploaded = (profilePicture) => {
-    const updated = { ...readInvestorSession(), profilePicture };
-    sessionStorage.setItem("investorSession", JSON.stringify(updated));
-    setInvestor(updated);
-    window.dispatchEvent(new Event("investor-profile-updated"));
-  };
+  const investor = readInvestorSession();
   const nomineeDetails = investor.nomineeDetails || {};
   const sections = [
     {
@@ -55,13 +44,6 @@ export default function InvestorProfile() {
       </header>
       <RoleProfile
         profile={investor}
-        picture={
-          <ProfilePictureUpload
-            employee={investor}
-            upload={uploadInvestorProfilePicture}
-            onUploaded={handlePictureUploaded}
-          />
-        }
         roleLabel="Investor"
         badgeLabel="Verified"
         profileId={investor.investorId}
@@ -69,7 +51,6 @@ export default function InvestorProfile() {
           { label: "Member since", value: investor.createdAt ? new Date(investor.createdAt).toLocaleDateString() : "—" },
         ]}
         sections={sections}
-        extra={<BankAccounts />}
       />
     </main>
   );

@@ -39,7 +39,6 @@ export const ROUTES = {
     INVESTOR_PROJECTS: "/investor/projects",
     INVESTOR_KYC_APPROVALS: "/investor/kyc-approvals",
     INVESTOR_PAYMENT: "/investor/payment",
-    INVESTOR_CART: "/investor/cart",
     INVESTOR_PROFILE: "/investor/profile",
     WALLET: "/investor/wallet",
     EARNINGS: "/investor/earnings",

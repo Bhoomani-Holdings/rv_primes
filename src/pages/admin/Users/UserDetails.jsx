@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ROUTES } from "../../../routes/routesPath";
-import { getUserBankAccounts, getUsers, markUserBasicDetailsViewed, updateUserApprovalStatus } from "../../../services/userService";
-import BankAccountsTable from "../../../components/BankAccounts/BankAccountsTable";
+import { getUsers, markUserBasicDetailsViewed, updateUserApprovalStatus } from "../../../services/userService";
 import "./userDetails.css";
 
 const showValue = (value) => value || "Not provided";
@@ -46,8 +45,6 @@ function DetailSection({ title, fields }) {
 export default function UserDetails({ userId, basePath = ROUTES.ADMIN_USERS } = {}) {
   const navigate = useNavigate();
   const [user, setUser] = useState(null);
-  const [bankAccounts, setBankAccounts] = useState(null);
-  const [bankError, setBankError] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [statusError, setStatusError] = useState("");
@@ -76,10 +73,6 @@ export default function UserDetails({ userId, basePath = ROUTES.ADMIN_USERS } = 
     markUserBasicDetailsViewed(userId).catch((viewError) => {
       console.error("Unable to mark investor application as viewed:", viewError);
     });
-
-    getUserBankAccounts(userId)
-      .then((accounts) => { if (!cancelled) setBankAccounts(accounts); })
-      .catch((bankLoadError) => { if (!cancelled) setBankError(bankLoadError.message); });
 
     getUsers()
       .then((users) => {
@@ -165,13 +158,16 @@ export default function UserDetails({ userId, basePath = ROUTES.ADMIN_USERS } = 
         ]}
       />
 
-      <section className="user-detail-section">
-        <h2>Bank Details</h2>
-        {bankError && <p className="user-details-error" role="alert">{bankError}</p>}
-        {!bankError && !bankAccounts && <p role="status">Loading bank accounts...</p>}
-        {bankAccounts && <BankAccountsTable accounts={bankAccounts} />}
-        <p>UPI ID: {showValue(bank.upiid)}</p>
-      </section>
+      <DetailSection
+        title="Bank Details"
+        fields={[
+          ["Account Holder", bank.accountholdername],
+          ["Bank Name", bank.bankname],
+          ["Account Number", bank.accountnumber],
+          ["IFSC Code", bank.ifsccode],
+          ["UPI ID", bank.upiid]
+        ]}
+      />
       <section className="user-detail-section">
         <h2>Cancelled Cheque</h2>
         {bank.cancelledcheque ? (

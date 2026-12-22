@@ -7,26 +7,18 @@ import {
   FiBriefcase,
   FiCalendar,
   FiCheckCircle,
-  FiCheck,
   FiCreditCard,
   FiDollarSign,
   FiFileText,
   FiMapPin,
   FiPieChart,
   FiRefreshCw,
-  FiShoppingCart,
   FiTrendingUp,
 } from 'react-icons/fi';
-import {
-  getInvestorEarnings,
-  getInvestorInvestments,
-  getInvestorTransactions,
-  getInvestorWallet,
-} from '../../../services/investorService';
 import { getProjects } from '../../../services/dashboardService';
+import { getInvestorInvestments } from '../../../services/investorService';
 import { apiAssetUrl } from '../../../config/api';
 import { ROUTES } from '../../../routes/routesPath';
-import { useInvestmentBasket } from '../../../hooks/useInvestmentBasket';
 import realEstateImg from '../../../assets/ecosystem/real-estate.jpg';
 import fuelEnergyImg from '../../../assets/ecosystem/fuel-energy.jpg';
 import farmlandImg from '../../../assets/ecosystem/farmland.jpg';
@@ -54,15 +46,30 @@ const getProjectImage = (project) => {
   return (photo && apiAssetUrl(photo)) || projectFallbackImages[project.category] || realEstateImg;
 };
 
-function MetricCard({ label, value, note, icon: Icon, tone }) {
-  return (
-    <article className={`investor-dashboard__metric investor-dashboard__tone-${tone}`}>
+function MetricCard({ label, value, note, icon: Icon, tone, to }) {
+  const className = `investor-dashboard__metric investor-dashboard__tone-${tone}${to ? " is-clickable" : ""}`;
+  const body = (
+    <>
       <div className="investor-dashboard__metric-heading">
         <span>{label}</span>
         <Icon aria-hidden="true" />
       </div>
       <strong>{value}</strong>
       <small>{note}</small>
+    </>
+  );
+
+  if (to) {
+    return (
+      <Link className={className} to={to} aria-label={`View ${label} in My Investments`}>
+        {body}
+      </Link>
+    );
+  }
+
+  return (
+    <article className={className}>
+      {body}
     </article>
   );
 }
@@ -90,29 +97,9 @@ function EmptyPanel({ icon: Icon, children }) {
 }
 
 function ProjectCard({ project }) {
-  const { items: cartItems, addItem } = useInvestmentBasket();
   const location = getProjectLocation(project);
   const image = getProjectImage(project);
   const projectId = project.id ?? project._id;
-  const inCart = cartItems.some((item) => String(item.projectId) === String(projectId));
-  const unitPrice = Number(project.totalUnits) > 0 && Number(project.currentValue) > 0
-    ? Math.round(Number(project.currentValue) / Number(project.totalUnits))
-    : 0;
-  const handleAddToCart = () => {
-    addItem({
-      projectId,
-      name: project.name || 'Untitled project',
-      category: project.category || '',
-      location,
-      source: 'dashboard',
-      unitKey: 'unit',
-      quantity: 1,
-      unitPrice,
-      amount: unitPrice,
-      expectedROI: project.expectedROI ?? null,
-      tenure: project.tenure ?? null,
-    });
-  };
   const details = [
     project.projectType && { label: 'Project type', value: project.projectType },
     project.expectedROI !== undefined && project.expectedROI !== null && {
@@ -169,24 +156,13 @@ function ProjectCard({ project }) {
           </dl>
         )}
         {projectId !== null && projectId !== undefined && (
-          <div className="investor-dashboard__project-actions">
-            <button
-              type="button"
-              className={`investor-dashboard__project-cart${inCart ? ' is-added' : ''}`}
-              onClick={inCart ? undefined : handleAddToCart}
-              aria-live="polite"
-            >
-              {inCart ? <FiCheck aria-hidden="true" /> : <FiShoppingCart aria-hidden="true" />}
-              {inCart ? 'In cart' : 'Add to cart'}
-            </button>
-            <Link
-              className="investor-dashboard__project-buy"
-              to={`${ROUTES.INVESTOR_PAYMENT}?projectId=${encodeURIComponent(projectId)}`}
-            >
-              Buy Now
-              <FiArrowUpRight aria-hidden="true" />
-            </Link>
-          </div>
+          <Link
+            className="investor-dashboard__project-buy"
+            to={`${ROUTES.INVESTOR_PAYMENT}?projectId=${encodeURIComponent(projectId)}`}
+          >
+            Buy Now
+            <FiArrowUpRight aria-hidden="true" />
+          </Link>
         )}
       </div>
     </article>
@@ -199,6 +175,7 @@ export default function InvestorDashboard({ projectOnly = false }) {
   const [loadingProjects, setLoadingProjects] = useState(true);
   const [projectsError, setProjectsError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
+  const [portfolio, setPortfolio] = useState(null);
 
   useEffect(() => {
     try {
@@ -209,32 +186,15 @@ export default function InvestorDashboard({ projectOnly = false }) {
     }
   }, []);
 
-  const [account, setAccount] = useState(null);
-  const [accountError, setAccountError] = useState('');
-
   useEffect(() => {
-    if (projectOnly) return undefined;
-    let cancelled = false;
-    const load = () => Promise.all([
-      getInvestorInvestments(), getInvestorWallet(), getInvestorEarnings(), getInvestorTransactions(),
-    ])
-      .then(([investments, wallet, earnings, transactions]) => {
-        if (cancelled) return;
-        setAccount({ investments, wallet, earnings, transactions });
-        setAccountError('');
+    let active = true;
+    getInvestorInvestments()
+      .then((response) => {
+        if (active && response?.summary) setPortfolio(response.summary);
       })
-      .catch((error) => {
-        if (!cancelled) setAccountError(error.message);
-      });
-    load();
-    const timer = window.setInterval(load, 10000);
-    window.addEventListener('focus', load);
-    return () => {
-      cancelled = true;
-      window.clearInterval(timer);
-      window.removeEventListener('focus', load);
-    };
-  }, [projectOnly]);
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -264,33 +224,36 @@ export default function InvestorDashboard({ projectOnly = false }) {
   const firstName = fullName ? fullName.split(/\s+/)[0] : '';
   const investorId = investor?.investorId || investor?.id;
   const kycStatus = typeof investor?.kycStatus === 'string' ? investor.kycStatus.trim() : '';
-  const money = (value) => (value === undefined ? undefined : `₹${Number(value || 0).toLocaleString('en-IN')}`);
-  const day = (value) => (value ? new Date(value).toLocaleDateString('en-IN') : '—');
-  const invested = account?.investments.summary;
-  const wallet = account?.wallet.summary;
-  const earned = account?.earnings.summary;
-  const note = account ? 'Your account' : accountError ? 'Unable to load' : 'Loading…';
-  const holdings = (account?.investments.holdings || []).slice(0, 5);
-  const latestEarnings = (account?.earnings.entries || []).slice(0, 4);
-  const latestTransactions = (account?.transactions.entries || []).slice(0, 4);
-  const entryList = (entries) => (
-    <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
-      {entries.map((entry) => (
-        <li key={entry._id} style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, padding: '10px 0', borderBottom: '1px solid #e8ecf2' }}>
-          <span>{entry.projectName || entry.type}<br /><small>{entry.type}, {day(entry.createdAt)}</small></span>
-          <span style={{ textAlign: 'right', marginLeft: 'auto' }}><strong>{money(entry.amount)}</strong><br /><small>{entry.status}</small></span>
-        </li>
-      ))}
-    </ul>
-  );
+  const inr = (amount) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(Number(amount) || 0);
   const metrics = [
-    { label: 'Total Investment', value: money(invested?.totalInvested), note, icon: FiDollarSign, tone: 'blue' },
-    { label: 'Portfolio Value', value: money(invested?.currentPortfolioValue), note, icon: FiBriefcase, tone: 'purple' },
-    { label: 'Appreciation', value: money(invested?.appreciationProfit), note, icon: FiTrendingUp, tone: 'green' },
-    { label: 'Earnings Received', value: money(earned?.received), note, icon: FiActivity, tone: 'green' },
-    { label: 'Pending Earnings', value: money(earned?.pending), note, icon: FiCalendar, tone: 'orange' },
-    { label: 'Wallet Balance', value: money(wallet?.availableBalance), note, icon: FiCreditCard, tone: 'blue' },
-    { label: 'Total Withdrawn', value: money(wallet?.totalWithdrawn), note, icon: FiArrowDownCircle, tone: 'purple' },
+    {
+      label: 'Total Investment',
+      value: portfolio ? inr(portfolio.totalInvested) : undefined,
+      note: portfolio ? 'At current project pricing' : 'Investor data unavailable',
+      icon: FiDollarSign,
+      tone: 'blue',
+      to: ROUTES.INVESTOR_INVESTMENTS,
+    },
+    {
+      label: 'Portfolio Value',
+      value: portfolio ? inr(portfolio.currentPortfolioValue) : undefined,
+      note: portfolio ? `${portfolio.holdingsCount} holdings` : 'Investor data unavailable',
+      icon: FiBriefcase,
+      tone: 'purple',
+      to: ROUTES.INVESTOR_INVESTMENTS,
+    },
+    {
+      label: 'Appreciation',
+      value: portfolio ? inr(portfolio.appreciationProfit) : undefined,
+      note: portfolio ? `${Number(portfolio.appreciationPercent || 0).toFixed(1)}% on investment` : 'Investor data unavailable',
+      icon: FiTrendingUp,
+      tone: 'green',
+      to: ROUTES.INVESTOR_INVESTMENTS,
+    },
+    { label: 'Earnings Received', note: 'Investor data unavailable', icon: FiActivity, tone: 'green' },
+    { label: 'Pending Earnings', note: 'Investor data unavailable', icon: FiCalendar, tone: 'orange' },
+    { label: 'Wallet Balance', note: 'Investor data unavailable', icon: FiCreditCard, tone: 'blue' },
+    { label: 'Total Withdrawn', note: 'Investor data unavailable', icon: FiArrowDownCircle, tone: 'purple' },
     {
       label: 'Projects Listed',
       value: loadingProjects ? '…' : projects.length,
@@ -382,12 +345,6 @@ export default function InvestorDashboard({ projectOnly = false }) {
           </div>
         </section>
 
-        {accountError && (
-          <div className="investor-dashboard__message investor-dashboard__message--error" role="alert">
-            <p>{accountError}</p>
-          </div>
-        )}
-
         <section className="investor-dashboard__stats" aria-label="Investor summary">
           {metrics.map((metric) => (
             <MetricCard
@@ -462,22 +419,18 @@ export default function InvestorDashboard({ projectOnly = false }) {
               <h2>Latest Earnings</h2>
               <Link to={ROUTES.EARNINGS}>View all</Link>
             </div>
-            {latestEarnings.length ? entryList(latestEarnings) : (
-              <EmptyPanel icon={FiDollarSign}>
-                {account ? 'No earnings yet.' : note}
-              </EmptyPanel>
-            )}
+            <EmptyPanel icon={FiDollarSign}>
+              Investor earnings records are not available.
+            </EmptyPanel>
           </section>
           <section className="investor-dashboard__panel">
             <div className="investor-dashboard__panel-heading">
               <h2>Recent Transactions</h2>
               <Link to={ROUTES.WALLET}>View all</Link>
             </div>
-            {latestTransactions.length ? entryList(latestTransactions) : (
-              <EmptyPanel icon={FiRefreshCw}>
-                {account ? 'No transactions yet.' : note}
-              </EmptyPanel>
-            )}
+            <EmptyPanel icon={FiRefreshCw}>
+              Investor transaction records are not available.
+            </EmptyPanel>
           </section>
         </div>
 
@@ -501,23 +454,9 @@ export default function InvestorDashboard({ projectOnly = false }) {
                 </tr>
               </thead>
               <tbody>
-                {holdings.map((holding) => (
-                  <tr key={holding._id}>
-                    <td>{holding.projectName}</td>
-                    <td>{holding.unit}</td>
-                    <td>{projects.find((project) => project.name === holding.projectName)?.category || '—'}</td>
-                    <td>{day(holding.purchasedAt)}</td>
-                    <td>{holding.units}</td>
-                    <td>{money(holding.investedAmount)}</td>
-                    <td>{money(holding.currentValue)}</td>
-                    <td>{holding.status}</td>
-                  </tr>
-                ))}
-                {!holdings.length && (
-                  <tr>
-                    <td colSpan="8">{account ? 'No investments yet.' : note}</td>
-                  </tr>
-                )}
+                <tr>
+                  <td colSpan="8">Investor-specific investment records are not available.</td>
+                </tr>
               </tbody>
             </table>
           </div>

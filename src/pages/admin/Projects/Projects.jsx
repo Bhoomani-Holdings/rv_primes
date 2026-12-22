@@ -81,8 +81,6 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
   const [photoReplacements, setPhotoReplacements] = useState({});
   const [unavailablePhotoIndexes, setUnavailablePhotoIndexes] = useState(new Set());
   const [videos, setVideos] = useState([]);
-  const [projectDocument, setProjectDocument] = useState(null);
-  const [deleteProjectDocument, setDeleteProjectDocument] = useState(false);
   const [mediaError, setMediaError] = useState("");
   const previewUrls = useRef(new Set());
 
@@ -115,8 +113,6 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
       setForm(emptyForm);
       setPhotoReplacements({});
       setUnavailablePhotoIndexes(new Set());
-      setProjectDocument(null);
-      setDeleteProjectDocument(false);
       setError("");
       return;
     }
@@ -143,8 +139,6 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
     });
     setPhotoReplacements({});
     setUnavailablePhotoIndexes(new Set());
-    setProjectDocument(null);
-    setDeleteProjectDocument(false);
     setMediaError("");
   }, [mode, projectId, projects, projectsLoading]);
 
@@ -319,17 +313,14 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
           projectId,
           project,
           replacements,
-          videos.map(({ file }) => file),
-          projectDocument,
-          deleteProjectDocument
+          videos.map(({ file }) => file)
         );
         onProjectUpdated(result);
       } else {
         const result = await createProject({
           project,
           photos: photos.map(({ file }) => file),
-          videos: videos.map(({ file }) => file),
-          projectDocument
+          videos: videos.map(({ file }) => file)
         });
         onProjectCreated(result);
         setProjects((current) => [...current, result.project]);
@@ -341,8 +332,6 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
       });
       setPhotos([]);
       setVideos([]);
-      setProjectDocument(null);
-      setDeleteProjectDocument(false);
       setPhotoReplacements({});
       setMediaError("");
       navigate(basePath);
@@ -1008,7 +997,7 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
                   <input name="cooperationDays" inputMode="numeric" value={form.cooperationDays} onChange={(event) => setForm((current) => ({ ...current, cooperationDays: event.target.value.replace(/\D/g, "").slice(0, 3) }))} />
                 </label>
               </fieldset>
-              <DocumentTemplate project={form} showInvestor={false} autoFill={false} showPreview={false} selectedDocument={projectDocument} onDocumentChange={(file) => { setProjectDocument(file); setDeleteProjectDocument(false); }} onDeleteDocument={() => { setProjectDocument(null); setDeleteProjectDocument(true); }} />
+              <DocumentTemplate project={form} showInvestor={false} autoFill={false} />
               {error && <p className="project-form-error" role="alert">{error}</p>}
               <div className="project-form-actions">
                 <button

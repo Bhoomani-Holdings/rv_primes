@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ROUTES } from '../../../routes/routesPath';
 import { getProjects } from '../../../services/dashboardService';
 import { getHomeMedia } from '../../../services/homeMediaService';
-import { setPendingProject } from '../../../utils/pendingInvestProject';
+import { getSiteStats } from '../../../services/siteStatsService';
 import { apiAssetUrl } from '../../../config/api';
 import './Home.css';
 import realEstateImg from '../../../assets/ecosystem/real-estate.jpg';
@@ -15,8 +15,10 @@ import futureVenturesVideo from '../../../assets/ecosystem/future-ventures-horiz
 import heroBgImg from '../../../assets/hero-bg.jpg';
 import Header from '../../../components/header/Header';
 import Footer from '../../../components/footer/Footer';
-import ScheduleCall from '../../../components/ScheduleCall/ScheduleCall';
 import FeaturedIn from '../../../components/FeaturedIn/FeaturedIn';
+import ActiveProjectsIntro from '../../../components/ActiveProjectsIntro/ActiveProjectsIntro';
+
+const INTRO_SESSION_KEY = 'hovs-active-projects-intro-shown';
 
 const ecosystemAssets = [
   {
@@ -123,14 +125,15 @@ export default function Home() {
   const navigate = useNavigate();
   const location = useLocation();
   const videoRefs = useRef({});
-  const [activeAsset, setActiveAsset] = useState(null);
   const projectsViewportRef = useRef(null);
   const [projects, setProjects] = useState([]);
   const [homeMedia, setHomeMedia] = useState({});
+  const [siteStats, setSiteStats] = useState(null);
   const [projectsLoading, setProjectsLoading] = useState(true);
   const [projectsError, setProjectsError] = useState('');
   const [isSignupStepsOpen, setIsSignupStepsOpen] = useState(false);
-  const [isScheduleOpen, setIsScheduleOpen] = useState(false);
+  const [isIntroOpen, setIsIntroOpen] = useState(false);
+  const introSentinelRef = useRef(null);
   const [signupPopupMode, setSignupPopupMode] = useState('onboarding');
 
   useEffect(() => {
@@ -157,6 +160,30 @@ export default function Home() {
     return () => {
       cancelled = true;
     };
+  }, []);
+
+  useEffect(() => {
+    const sentinel = introSentinelRef.current;
+    if (!sentinel || !('IntersectionObserver' in window)) return undefined;
+    if (sessionStorage.getItem(INTRO_SESSION_KEY)) return undefined;
+
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      sessionStorage.setItem(INTRO_SESSION_KEY, '1');
+      setIsIntroOpen(true);
+      observer.disconnect();
+    }, { rootMargin: '0px 0px -30% 0px', threshold: 0 });
+
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    getSiteStats()
+      .then((stats) => { if (active) setSiteStats(stats); })
+      .catch(() => {});
+    return () => { active = false; };
   }, []);
 
   useEffect(() => {
@@ -201,49 +228,28 @@ export default function Home() {
       video.currentTime = 0;
     });
   };
+  const hasActiveProjects = !projectsLoading && !projectsError && projects.length > 0;
+
+  const closeIntro = () => setIsIntroOpen(false);
+
+  // "Explore Active Projects" opens the full list of projects.
+  // The close icon closes the pop-up and shows the featured projects on this page.
+  const handleIntroExplore = ({ fromClose }) => {
+    closeIntro();
+    if (!fromClose) {
+      navigate(ROUTES.PROJECTS, { state: { from: 'active-projects-popup' } });
+      return;
+    }
+    if (hasActiveProjects) {
+      window.setTimeout(() => {
+        document.getElementById('featured-projects')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 60);
+    }
+  };
+
   const heroBackground = configuredMediaUrl(homeMedia.heroBackground) || heroBgImg;
   const ecosystemVideo = configuredMediaUrl(homeMedia.ecosystemPreviewVideo) || futureVenturesVideo;
   const storyVideo = configuredMediaUrl(homeMedia.storyVideo);
-
-  // Touch devices have no hover, so play the preview for the card that is
-  // most visible while scrolling (and keep tap-to-open working as before).
-  useEffect(() => {
-    if (!ecosystemVideo || typeof window === 'undefined') return undefined;
-    const touchOnly = window.matchMedia('(hover: none)').matches;
-    if (!touchOnly || !('IntersectionObserver' in window)) return undefined;
-
-    const cards = Array.from(document.querySelectorAll('.asset-card[data-asset]'));
-    const ratios = new Map();
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => ratios.set(entry.target.dataset.asset, entry.intersectionRatio));
-        let best = null;
-        let bestRatio = 0.5; // card must be at least half visible
-        ratios.forEach((ratio, name) => {
-          if (ratio >= bestRatio) {
-            best = name;
-            bestRatio = ratio;
-          }
-        });
-        setActiveAsset(best);
-      },
-      { threshold: [0, 0.25, 0.5, 0.6, 0.75, 0.9, 1] }
-    );
-    cards.forEach((card) => observer.observe(card));
-    return () => observer.disconnect();
-  }, [ecosystemVideo]);
-
-  useEffect(() => {
-    Object.keys(videoRefs.current).forEach((name) => {
-      if (name === activeAsset) {
-        playCardVideo(name);
-      } else {
-        resetCardVideo(name);
-      }
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeAsset]);
-
 
   return (
     <>
@@ -309,7 +315,7 @@ export default function Home() {
 
           <div className="hero-actions">
             <Link
-              to={ROUTES.PROJECTS}
+              to={ROUTES.INVESTOR_OPPORTUNITIES}
               className="btn-primary"
             >
               Explore
@@ -370,10 +376,9 @@ export default function Home() {
               <Link
                 to={`${ROUTES.SECTORS}/${asset.slug}`}
                 key={asset.name}
-                data-asset={asset.name}
-                className={`asset-card${asset.fullWidth ? ' full-width' : ''}${activeAsset === asset.name ? ' is-playing' : ''}`}
-                onPointerEnter={(e) => ecosystemVideo && e.pointerType !== 'touch' && playCardVideo(asset.name)}
-                onPointerLeave={(e) => ecosystemVideo && e.pointerType !== 'touch' && resetCardVideo(asset.name)}
+                className={`asset-card${asset.fullWidth ? ' full-width' : ''}`}
+                onPointerEnter={() => ecosystemVideo && playCardVideo(asset.name)}
+                onPointerLeave={() => ecosystemVideo && resetCardVideo(asset.name)}
                 onFocus={() => ecosystemVideo && playCardVideo(asset.name)}
                 onBlur={() => ecosystemVideo && resetCardVideo(asset.name)}
               >
@@ -433,6 +438,9 @@ export default function Home() {
         </div>
       </section>
 
+      {/* Marks the point where the active-projects pop-up opens while scrolling */}
+      <div ref={introSentinelRef} className="aip-sentinel" aria-hidden="true" />
+
       {/* FEATURED PROJECTS SECTION */}
       <section className="projects-section" id="featured-projects">
         <div className="projects-header">
@@ -440,7 +448,7 @@ export default function Home() {
             Featured <em>Projects</em>
           </h2>
           <div className="projects-header-actions">
-            <Link to={ROUTES.PROJECTS} className="view-all">View All Projects →</Link>
+            <Link to={ROUTES.PROJECTS} className="view-all" aria-label="View all projects" title="Browse all projects">View All Projects <span aria-hidden="true">→</span></Link>
             {projects.length > 1 && (
               <div className="project-carousel-controls">
                 <button type="button" aria-label="Previous projects" onClick={() => moveProjects(-1)}>←</button>
@@ -485,21 +493,7 @@ export default function Home() {
                         </div>
                       </div>
                     </div>
-                    <button className="project-cta" type="button" onClick={() => {
-                      setPendingProject({
-                        id: project.id,
-                        name: project.name,
-                        category: project.category,
-                        city: project.city,
-                        location: project.location,
-                        photo: project.photos?.[0] || '',
-                        expectedROI: project.expectedROI ?? null,
-                        tenure: project.tenure ?? null,
-                        currentValue: project.currentValue ?? null,
-                        totalUnits: project.totalUnits ?? null,
-                      });
-                      navigate(ROUTES.BASIC_INFO);
-                    }}>
+                    <button className="project-cta" type="button" onClick={() => navigate(ROUTES.BASIC_INFO)}>
                       Invest Now
                     </button>
                   </div>
@@ -509,6 +503,13 @@ export default function Home() {
           </div>
         )}
       </section>
+
+      {isIntroOpen && (
+        <ActiveProjectsIntro
+          onClose={closeIntro}
+          onExplore={handleIntroExplore}
+        />
+      )}
 
       {isSignupStepsOpen && (
         <div className="signup-steps-backdrop" onMouseDown={(event) => {
@@ -602,19 +603,19 @@ export default function Home() {
           <div className="why-right">
             <div className="why-numbers-grid">
               <div className="why-number-card">
-                <div className="wn-num">11+</div>
+                <div className="wn-num">{siteStats?.years?.display ?? '11+'}</div>
                 <div className="wn-label">Years of Excellence</div>
               </div>
               <div className="why-number-card">
-                <div className="wn-num">₹500Cr+</div>
+                <div className="wn-num">{siteStats?.assets?.display ?? '₹500Cr+'}</div>
                 <div className="wn-label">Assets Managed</div>
               </div>
               <div className="why-number-card">
-                <div className="wn-num">2500+</div>
+                <div className="wn-num">{siteStats?.investors?.display ?? '2500+'}</div>
                 <div className="wn-label">Satisfied Investors</div>
               </div>
               <div className="why-number-card">
-                <div className="wn-num">25+</div>
+                <div className="wn-num">{siteStats?.projects?.display ?? '25+'}</div>
                 <div className="wn-label">Active Projects</div>
               </div>
             </div>
@@ -654,11 +655,10 @@ export default function Home() {
           <p className="cta-sub">Start building your wealth with Bhoomani Holdings today</p>
         </div>
         <div className="cta-actions">
-          <Link to={ROUTES.PROJECTS} className="btn-dark">Explore Opportunities</Link>
-          <button type="button" className="btn-outline-dark" onClick={() => setIsScheduleOpen(true)}>Schedule a Call</button>
+          <a href="#" className="btn-dark">Explore Opportunities</a>
+          <a href="#" className="btn-outline-dark">Schedule a Call</a>
         </div>
       </div>
-      {isScheduleOpen && <ScheduleCall onClose={() => setIsScheduleOpen(false)} />}
       <Footer />  
     </>
   );

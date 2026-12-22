@@ -222,6 +222,22 @@
   box-shadow: 0 9px 22px rgb(47 76 135 / 18%);
 }
 
+.investor-dashboard__metric.is-clickable {
+  text-decoration: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.investor-dashboard__metric.is-clickable:hover {
+  box-shadow: 0 10px 24px rgb(47 76 135 / 22%);
+  transform: translateY(-1px);
+}
+
+.investor-dashboard__metric.is-clickable:focus-visible {
+  outline: 2px solid #3b82f6;
+  outline-offset: 2px;
+}
+
 .investor-dashboard__metric-heading {
   display: flex;
   align-items: center;
@@ -701,8 +717,9 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  flex: 1 1 0;
-  min-width: 0;
+  width: 100%;
+  margin-top: auto;
+  padding-top: 18px;
   padding: 11px 14px;
   border: 1px solid #d6ad52;
   border-radius: 8px;
@@ -938,46 +955,4 @@
   .investor-dashboard__activity-row {
     grid-template-columns: minmax(0, 1.25fr) repeat(2, minmax(0, 1fr));
   }
-}
-
-.investor-dashboard__project-actions {
-  display: flex;
-  gap: 10px;
-  margin-top: auto;
-  padding-top: 18px;
-}
-
-.investor-dashboard__project-cart {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  flex: 1 1 0;
-  min-width: 0;
-  padding: 11px 14px;
-  border: 1px solid #244e89;
-  border-radius: 8px;
-  background: #fff;
-  color: #244e89;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 800;
-  cursor: pointer;
-  transition: background-color 150ms ease, color 150ms ease;
-}
-
-.investor-dashboard__project-cart:hover {
-  background: #244e89;
-  color: #fff;
-}
-
-.investor-dashboard__project-cart.is-added {
-  border-color: #1f8a5b;
-  background: #e8f6ee;
-  color: #1f8a5b;
-  cursor: default;
-}
-
-@media (max-width: 380px) {
-  .investor-dashboard__project-actions { flex-direction: column; }
 }

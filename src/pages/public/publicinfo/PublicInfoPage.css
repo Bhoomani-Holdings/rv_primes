@@ -4,16 +4,3 @@
 @media(max-width:480px){.info-hero-inner{padding-top:48px;padding-bottom:42px}.info-hero h1{letter-spacing:-.8px}.info-content{padding-bottom:52px}.info-section{padding:20px 17px;gap:13px}.info-cards{grid-template-columns:1fr}.info-card{padding:20px}.info-card>span{margin-bottom:12px}.info-faq summary{gap:11px;font-size:14px}.info-faq p{margin-left:30px;margin-right:12px}.info-cta{border-radius:12px}}
 
 @media(max-width:600px){.info-section>div{min-width:0}.info-section p,.info-card p,.info-faq p,.info-cta p{overflow-wrap:anywhere}.info-cta{width:100%}.info-cta a{max-width:100%}}
-
-/* Responsive contact CTA: comfortable tap target and no horizontal overflow */
-.info-cta { min-width: 0; }
-.info-cta > div { min-width: 0; flex: 1 1 320px; }
-.info-cta a { min-height: 48px; justify-content: center; white-space: nowrap; }
-@media (max-width: 800px) {
-  .info-cta { gap: 20px; }
-  .info-cta a { align-self: flex-start; }
-}
-@media (max-width: 480px) {
-  .info-cta { padding: 22px 18px; }
-  .info-cta a { width: 100%; }
-}

@@ -225,11 +225,3 @@
   .inv-pay-row { grid-template-columns: 1fr; }
   .inv-pay-header h1 { font-size: 22px; }
 }
-
-.inv-pay-cart-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; text-align: left; }
-.inv-pay-cart-list li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid #eef2f6; border-radius: 10px; background: #f8fafc; font-size: 14px; color: #0b1526; }
-.inv-pay-cart-list li span { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
-.inv-pay-cart-list small { color: #64748b; font-size: 12px; }
-.inv-pay-cart-list .inv-pay-cart-total { background: #fff; border-color: #d6ad52; font-weight: 800; }
-.inv-pay-cart-empty { margin: 0; color: #64748b; font-size: 14px; }
-.inv-pay-link { align-self: center; border: 0; background: none; padding: 6px; color: #244e89; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; text-decoration: underline; }
