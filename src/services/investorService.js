@@ -14,7 +14,7 @@ const request = async (path, options = {}) => {
     ...options,
     headers: {
       Authorization: `Bearer ${session.accessToken}`,
-      ...(options.body ? { "Content-Type": "application/json" } : {}),
+      ...(options.body && !(options.body instanceof FormData) ? { "Content-Type": "application/json" } : {}),
       ...options.headers
     }
   });
@@ -41,9 +41,19 @@ export const markInvestorNotificationsRead = () => request("/investor/notificati
 });
 export const getInvestorSupportTickets = () => request("/investor/support");
 export const createInvestorSupportTicket = (ticket) => request("/investor/support", {
-  method: "POST",
-  body: JSON.stringify(ticket)
+  method: "POST", body: ticket instanceof FormData ? ticket : JSON.stringify(ticket)
 });
+export const sendInvestorSupportMessage = (ticketId, message, files) => {
+  const form = new FormData(); form.append("message", message || "");
+  [...files].forEach((file) => form.append("attachments", file));
+  return request(`/investor/support/${ticketId}/messages`, { method: "POST", body: form });
+};
+
+export const uploadInvestorProfilePicture = (file) => {
+  const form = new FormData();
+  form.append("profilePicture", file);
+  return request("/investor/profile-picture", { method: "POST", body: form });
+};
 
 export const getInvestorAccessStatus = () => request("/investor/access-status");
 export const processInvestorSelfPayment = (payload) => request("/investor/process-payment", {
@@ -51,7 +61,28 @@ export const processInvestorSelfPayment = (payload) => request("/investor/proces
   body: JSON.stringify(payload)
 });
 
+export const getInvestorBankAccounts = () => request("/investor/bank-accounts");
+export const saveInvestorBankAccount = (account, id) => request(`/investor/bank-accounts${id ? `/${id}` : ""}`, {
+  method: id ? "PATCH" : "POST",
+  body: JSON.stringify(account)
+});
+export const setInvestorBankPriority = (id, priority) => request(`/investor/bank-accounts/${id}/priority`, {
+  method: "PATCH",
+  body: JSON.stringify({ priority })
+});
+export const deleteInvestorBankAccount = (id) => request(`/investor/bank-accounts/${id}`, { method: "DELETE" });
+
 export const investorDocumentUrl = (url) => {
   if (!url) return "";
   return apiAssetUrl(url);
 };
+
+export const getInvestorPaymentConfig = () => request("/investor/payment/config");
+export const createRazorpayOrder = (lines) => request("/investor/razorpay/order", {
+  method: "POST",
+  body: JSON.stringify({ lines })
+});
+export const verifyRazorpayPayment = (payload) => request("/investor/razorpay/verify", {
+  method: "POST",
+  body: JSON.stringify(payload)
+});

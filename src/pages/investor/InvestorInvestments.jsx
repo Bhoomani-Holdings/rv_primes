@@ -62,8 +62,12 @@ export default function InvestorInvestments() {
     return () => { active = false; };
   }, [reloadKey]);
 
+  const totalInvested = Number(summary?.totalInvested) || 0;
+  const appreciationProfit = Number(summary?.appreciationProfit) || 0;
   const summaryReady = Boolean(summary) && !error;
-  const appreciationRate = summaryReady ? Number(summary?.appreciationPercent) || 0 : 0;
+  const appreciationRate = summaryReady && totalInvested
+    ? (appreciationProfit / totalInvested) * 100
+    : 0;
 
   return (
     <main className="investor-investments">
@@ -91,9 +95,7 @@ export default function InvestorInvestments() {
         <InvestmentMetric
           label="Total Investment"
           value={summaryReady ? formatCurrency(summary?.totalInvested) : "—"}
-          note={summaryReady
-            ? `At current project pricing · paid ${formatCurrency(summary?.originalInvested)}`
-            : "Investment value"}
+          note="Original invested capital"
           tone="blue"
         />
         <InvestmentMetric
@@ -157,9 +159,7 @@ export default function InvestorInvestments() {
                     </td>
                   </tr>
                 ) : holdings.map((holding) => {
-                    const investment = Number(holding.investmentValue ?? holding.investedAmount ?? 0);
-                    const appreciation = Number(holding.appreciation ?? (Number(holding.currentValue || 0) - investment));
-                    const percent = Number(holding.appreciationPercent ?? (investment > 0 ? (appreciation / investment) * 100 : 0));
+                    const appreciation = Number(holding.currentValue || 0) - Number(holding.investedAmount || 0);
                     return (
                       <tr key={holding._id}>
                         <td>
@@ -169,14 +169,10 @@ export default function InvestorInvestments() {
                         <td>{holding.unit || "—"}</td>
                         <td>{formatDate(holding.purchasedAt)}</td>
                         <td>{holding.units}</td>
-                        <td>
-                          {formatCurrency(investment)}
-                          {holding.valuationUpdatedAt && <small>Revalued {formatDate(holding.valuationUpdatedAt)}</small>}
-                        </td>
+                        <td>{formatCurrency(holding.investedAmount)}</td>
                         <td>{formatCurrency(holding.currentValue)}</td>
                         <td className={appreciation >= 0 ? "is-positive" : "is-negative"}>
                           {appreciation >= 0 ? "+" : "−"}{formatCurrency(Math.abs(appreciation))}
-                          <small>{appreciation >= 0 ? "+" : "−"}{Math.abs(percent).toFixed(1)}%</small>
                         </td>
                         <td>
                           <span className={`investor-investments__status investor-investments__status--${String(holding.status).toLowerCase()}`}>

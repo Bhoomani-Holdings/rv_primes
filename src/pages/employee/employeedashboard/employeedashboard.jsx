@@ -15,7 +15,6 @@ import {
   FiShield
 } from "react-icons/fi";
 import { ROUTES } from "../../../routes/routesPath";
-import bhoomaniLogo from "../../../assets/bhoomani-logo.png";
 import { getEmployees, updateEmployee } from "../../../services/employeeService";
 import { getProjects } from "../../../services/dashboardService";
 import { endStaffSession } from "../../../services/staffSupportService";
@@ -24,18 +23,21 @@ import ProfilePictureUpload from "../../../components/ProfilePictureUpload";
 import RoleProfile, { getEmployeeProfileSections } from "../../../components/RoleProfile/RoleProfile";
 import UsersPage from "../../admin/Users/Users";
 import UserDetailsPage from "../../admin/Users/UserDetails";
+import AddCustomerPage from "../../admin/Users/AddCustomer/AddCustomer";
 import KycReviewPage from "../../admin/KycReview/KycReview";
 import KycInvestorDetailsPage from "../../admin/KycReview/KycInvestorDetails";
 import InvestorSupportRequests from "../../admin/Support/InvestorSupportRequests";
 import StaffNotifications from "../../../components/StaffNotifications/StaffNotifications";
 import UniversalSearch from "../../../components/UniversalSearch/UniversalSearch";
 import useStaffNotifications from "../../../hooks/useStaffNotifications";
+import BankApprovals from "../../../components/BankApprovals/BankApprovals";
 import "./employeedashboard.css";
 
 const navigationItems = [
   { section: "dashboard", label: "Dashboard", icon: <FiGrid /> },
   { section: "kyc-approvals", label: "KYC Verification", icon: <FiShield /> },
   { section: "users", label: "Customers", icon: <FiUsers /> },
+  { section: "bank-approvals", label: "Bank Approvals", icon: <FiCheckSquare /> },
   { section: "tasks", label: "Tasks", icon: <FiCheckSquare /> },
   { section: "projects", label: "Projects", icon: <FiBriefcase /> },
   { section: "reports", label: "Reports", icon: <FiBarChart2 /> },
@@ -81,10 +83,11 @@ export default function EmployeeDashboard() {
 
   const employeePath = location.pathname.replace(/^\/employee\/dashboard\/?/, "").split("/").filter(Boolean);
   const section = employeePath[0] || "dashboard";
-  const userId = section === "users" ? employeePath[1] : undefined;
+  const isAddCustomer = section === "users" && employeePath[1] === "new";
+  const userId = section === "users" && !isAddCustomer ? employeePath[1] : undefined;
   const kycUserId = section === "kyc-approvals" ? employeePath[1] : undefined;
   const isProfile = section === "profile";
-  const isDashboardDataPage = ["users", "kyc-approvals", "profile", "notifications", "support", "tasks", "projects", "reports"].includes(section);
+  const isDashboardDataPage = ["users", "kyc-approvals", "bank-approvals", "profile", "notifications", "support", "tasks", "projects", "reports"].includes(section);
   const activeSection = section === "customers" ? "users" : section;
 
   useEffect(() => {
@@ -153,6 +156,7 @@ export default function EmployeeDashboard() {
       dashboard: ROUTES.EMPLOYEE_DASHBOARD,
       "kyc-approvals": `${ROUTES.EMPLOYEE_DASHBOARD}/kyc-approvals`,
       users: `${ROUTES.EMPLOYEE_DASHBOARD}/users`,
+      "bank-approvals": `${ROUTES.EMPLOYEE_DASHBOARD}/bank-approvals`,
       tasks: `${ROUTES.EMPLOYEE_DASHBOARD}/tasks`,
       projects: `${ROUTES.EMPLOYEE_DASHBOARD}/projects`,
       reports: `${ROUTES.EMPLOYEE_DASHBOARD}/reports`,
@@ -202,19 +206,8 @@ export default function EmployeeDashboard() {
     <div className="employee-dashboard-layout">
       <aside className={`employee-dashboard-sidebar${mobileMenuOpen ? " employee-dashboard-sidebar--open" : ""}`}>
         <div className="employee-dashboard-brand">
-          <button
-            type="button"
-            className="employee-dashboard-brand-link"
-            onClick={() => {
-              setMobileMenuOpen(false);
-              navigate(ROUTES.HOME);
-            }}
-            aria-label="Go to home page"
-            title="Go to home page"
-          >
-            <img className="employee-dashboard-brand-logo" src={bhoomaniLogo} alt="" />
-            <span className="employee-dashboard-brand-text">Bhoomani Holdings</span>
-          </button>
+          <strong>RV</strong>
+          <span>PRIME ASSETS</span>
           <button type="button" aria-label="Close menu" onClick={() => setMobileMenuOpen(false)}>
             <FiX aria-hidden="true" />
           </button>
@@ -283,9 +276,12 @@ export default function EmployeeDashboard() {
           section === "kyc-approvals" ? kycUserId
             ? <KycInvestorDetailsPage userId={kycUserId} basePath={`${ROUTES.EMPLOYEE_DASHBOARD}/kyc-approvals`} />
             : <KycReviewPage basePath={`${ROUTES.EMPLOYEE_DASHBOARD}/kyc-approvals`} /> :
-          section === "users" ? userId
+          section === "users" ? isAddCustomer
+            ? <AddCustomerPage basePath={`${ROUTES.EMPLOYEE_DASHBOARD}/users`} staffRole="employee" entityLabel="Customer" />
+            : userId
             ? <UserDetailsPage userId={userId} basePath={`${ROUTES.EMPLOYEE_DASHBOARD}/users`} />
-            : <UsersPage basePath={`${ROUTES.EMPLOYEE_DASHBOARD}/users`} /> :
+            : <UsersPage basePath={`${ROUTES.EMPLOYEE_DASHBOARD}/users`} title="Customers" addLabel="Add Customers" /> :
+          section === "bank-approvals" ? <BankApprovals staffRole="employee" /> :
           section === "support" ? <InvestorSupportRequests staffRole="employee" /> :
           section === "profile" ? profileError
             ? <p className="employee-dashboard-error" role="alert">{profileError}</p>

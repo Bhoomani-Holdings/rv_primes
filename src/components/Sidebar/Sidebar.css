@@ -14,32 +14,6 @@
   gap: 10px;
 }
 
-.logo-home-link {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-  font: inherit;
-  text-align: left;
-  border-radius: 8px;
-  transition: background-color 0.2s ease, opacity 0.2s ease;
-}
-
-.logo-home-link:hover {
-  background: rgba(255, 255, 255, 0.08);
-}
-
-.logo-home-link:focus-visible {
-  outline: 2px solid #5b8def;
-  outline-offset: 2px;
-}
-}
-
 .logo-image {
   width: 40px;
   height: 40px;
@@ -157,4 +131,12 @@
   .menu-icon {
     font-size: 20px;
   }
+}
+
+.logo-home {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: inherit;
+  text-decoration: none;
 }

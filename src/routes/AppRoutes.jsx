@@ -28,6 +28,7 @@ import InvestorDashboard from '../pages/investor/investordashboard/investordashb
 import InvestorProfile from '../pages/investor/InvestorProfile';
 import InvestorKycApprovals from '../pages/investor/kycapproval/KycApprovals';
 import InvestorPaymentGateway from '../pages/investor/payment/InvestorPaymentGateway';
+import InvestorCart from '../pages/investor/cart/InvestorCart';
 
 import AdminDashboard from '../pages/admin/AdminDashboard/admindashboard';
 
@@ -215,6 +216,11 @@ function AppRoutes() {
           element={<InvestorPaymentGateway />}
         />
 
+        <Route
+          path="cart"
+          element={<InvestorCart />}
+        />
+
       </Route>
 
       {/* Admin */}
@@ -250,6 +256,11 @@ function AppRoutes() {
         <Route
           path="users"
           element={<AdminDashboard initialPage="Users" />}
+        />
+
+        <Route
+          path="users/new"
+          element={<AdminDashboard initialPage="Add User" />}
         />
 
         <Route
@@ -290,6 +301,11 @@ function AppRoutes() {
         <Route
           path="kyc-approvals/:userId"
           element={<AdminDashboard initialPage="KYC Investor Details" />}
+        />
+
+        <Route
+          path="bank-approvals"
+          element={<AdminDashboard initialPage="Bank Approvals" />}
         />
 
         <Route
