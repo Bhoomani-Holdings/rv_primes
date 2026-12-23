@@ -356,7 +356,16 @@ export default function BasicInfo() {
 
   return (
     <div ref={formContainerRef} className={styles.basicContainer}>
-      <h2 className={styles.basicTitle}>Registration Form</h2>
+      <div className={styles.titleRow}>
+        <button
+          className={styles.existingUsersButton}
+          type="button"
+          onClick={() => navigate(ROUTES.LOGIN)}
+        >
+          Existing Users
+        </button>
+        <h2 className={styles.basicTitle}>Registration Form</h2>
+      </div>
       <p className={styles.basicSubtitle}>Please fill in the details below</p>
 
       <div className={styles.basicSection}>

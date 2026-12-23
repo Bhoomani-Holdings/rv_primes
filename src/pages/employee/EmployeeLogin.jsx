@@ -4,6 +4,7 @@ import { ROUTES } from "../../routes/routesPath";
 import { loginEmployee } from "../../services/employeeService";
 import { loginAdmin } from "../../services/staffSupportService";
 import PasswordVisibilityToggle from "../../components/PasswordVisibilityToggle";
+import Header from "../../components/header/Header";
 import "../public/login/login.css";
 
 export default function EmployeeLogin() {
@@ -55,8 +56,10 @@ export default function EmployeeLogin() {
   };
 
   return (
-    <main className="login-page">
-      <section className="login-panel" aria-labelledby="employee-login-title">
+    <>
+      <Header />
+      <main className="login-page">
+        <section className="login-panel" aria-labelledby="employee-login-title">
         <h1 id="employee-login-title">Staff Login</h1>
         <form className="login-form" onSubmit={handleSubmit}>
           <label htmlFor="employee-email">Email</label>
@@ -70,7 +73,8 @@ export default function EmployeeLogin() {
           {error && <p className="login-message" role="alert">{error}</p>}
         </form>
         <p className="employee-login-prompt"><Link to={ROUTES.LOGIN}>Back to Investor Login</Link></p>
-      </section>
-    </main>
+        </section>
+      </main>
+    </>
   );
 }

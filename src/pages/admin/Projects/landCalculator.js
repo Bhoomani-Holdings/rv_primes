@@ -5,7 +5,8 @@ export const SQ_METERS_PER_UNIT = {
   "Sq. Ft.": 0.09290304,
   "Sq. Yards": 0.83612736,
   "Sq. Meters": 1,
-  "Acres": 4046.8564224
+  "Acres": 4046.8564224,
+  "Guntas": 101.17141056
 };
 
 export const AREA_UNITS = Object.keys(SQ_METERS_PER_UNIT);

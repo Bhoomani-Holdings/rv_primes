@@ -1,5 +1,5 @@
 .login-page {
-  min-height: 100vh;
+  min-height: calc(100vh - 75px);
   display: grid;
   place-items: center;
   padding: 32px 18px;
