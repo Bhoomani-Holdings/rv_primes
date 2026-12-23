@@ -60,6 +60,28 @@
   background: #104ca9;
 }
 
+.admin-configurations-back-link {
+  display: inline-block;
+  margin: 0 0 14px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #155ac7;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.admin-configurations-back-link:hover:not(:disabled) {
+  color: #0b3d91;
+  text-decoration: underline;
+}
+
+.admin-configurations-back-link:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
 .admin-configurations-table-wrapper {
   overflow-x: auto;
 }

@@ -29,6 +29,7 @@ const ecosystemAssets = [
     cta: 'Learn More →',
     image: realEstateImg,
     imageKey: 'ecosystemRealEstate',
+    videoKey: 'ecosystemRealEstateVideo',
     alt: 'Residential high-rise towers',
   },
   {
@@ -39,6 +40,7 @@ const ecosystemAssets = [
     cta: 'Learn More →',
     image: fuelEnergyImg,
     imageKey: 'ecosystemFuelEnergy',
+    videoKey: 'ecosystemFuelEnergyVideo',
     alt: 'Modern fuel and EV fast-charging station',
   },
   {
@@ -49,6 +51,7 @@ const ecosystemAssets = [
     cta: 'Learn More →',
     image: farmlandImg,
     imageKey: 'ecosystemFarmland',
+    videoKey: 'ecosystemFarmlandVideo',
     alt: 'Aerial view of modern farmland with greenhouses and wind turbines',
   },
   {
@@ -59,7 +62,28 @@ const ecosystemAssets = [
     cta: 'Learn More →',
     image: commercialImg,
     imageKey: 'ecosystemCommercial',
+    videoKey: 'ecosystemCommercialVideo',
     alt: 'Commercial towers in a city business district',
+  },
+  {
+    icon: '💻',
+    name: 'Technology',
+    slug: 'technology',
+    desc: 'Technology-driven solutions that support smarter assets and operations.',
+    cta: 'Learn More →',
+    image: futureVenturesImg,
+    videoKey: 'ecosystemTechnologyVideo',
+    alt: 'Technology and digital innovation',
+  },
+  {
+    icon: '🎓',
+    name: 'Education',
+    slug: 'education',
+    desc: 'Education initiatives creating knowledge and opportunity for the future.',
+    cta: 'Learn More →',
+    image: realEstateImg,
+    videoKey: 'ecosystemEducationVideo',
+    alt: 'Education and learning opportunities',
   },
   {
     icon: '🚀',
@@ -69,6 +93,7 @@ const ecosystemAssets = [
     cta: 'Explore →',
     image: futureVenturesImg,
     imageKey: 'ecosystemFutureVentures',
+    videoKey: 'ecosystemFutureVenturesVideo',
     alt: 'Future Ventures: a plant growing inside a glass dome above a city skyline',
     fullWidth: true,
   },
@@ -124,10 +149,11 @@ const configuredMediaUrl = (media) => {
 export default function Home() {
   const navigate = useNavigate();
   const location = useLocation();
-  const videoRefs = useRef({});
   const projectsViewportRef = useRef(null);
   const [projects, setProjects] = useState([]);
   const [homeMedia, setHomeMedia] = useState({});
+  const [previewHomeMedia, setPreviewHomeMedia] = useState({});
+  const [previewProjectPhotos, setPreviewProjectPhotos] = useState({});
   const [siteStats, setSiteStats] = useState(null);
   const [projectsLoading, setProjectsLoading] = useState(true);
   const [projectsError, setProjectsError] = useState('');
@@ -160,6 +186,23 @@ export default function Home() {
     return () => {
       cancelled = true;
     };
+  }, []);
+
+  useEffect(() => {
+    if (window.parent === window) return undefined;
+
+    const handlePreviewMessage = (event) => {
+      if (event.origin !== window.location.origin ||
+        event.source !== window.parent ||
+        event.data?.type !== 'home-config-preview') return;
+
+      setPreviewHomeMedia(event.data.homeMedia || {});
+      setPreviewProjectPhotos(event.data.projectPhotos || {});
+    };
+
+    window.addEventListener('message', handlePreviewMessage);
+    window.parent.postMessage({ type: 'home-config-preview-ready' }, window.location.origin);
+    return () => window.removeEventListener('message', handlePreviewMessage);
   }, []);
 
   useEffect(() => {
@@ -213,21 +256,9 @@ export default function Home() {
     });
   };
 
-  const playCardVideo = (name) => {
-    const videos = videoRefs.current[name] || [];
-    videos.forEach((video) => {
-      video.currentTime = 0;
-      video.play().catch(() => {});
-    });
-  };
-
-  const resetCardVideo = (name) => {
-    const videos = videoRefs.current[name] || [];
-    videos.forEach((video) => {
-      video.pause();
-      video.currentTime = 0;
-    });
-  };
+  const displayedHomeMedia = { ...homeMedia, ...previewHomeMedia };
+  const heroBackground = configuredMediaUrl(displayedHomeMedia.heroBackground) || heroBgImg;
+  const storyVideo = configuredMediaUrl(displayedHomeMedia.storyVideo);
   const hasActiveProjects = !projectsLoading && !projectsError && projects.length > 0;
 
   const closeIntro = () => setIsIntroOpen(false);
@@ -247,9 +278,6 @@ export default function Home() {
     }
   };
 
-  const heroBackground = configuredMediaUrl(homeMedia.heroBackground) || heroBgImg;
-  const ecosystemVideo = configuredMediaUrl(homeMedia.ecosystemPreviewVideo) || futureVenturesVideo;
-  const storyVideo = configuredMediaUrl(homeMedia.storyVideo);
 
   return (
     <>
@@ -377,53 +405,46 @@ export default function Home() {
                 to={`${ROUTES.SECTORS}/${asset.slug}`}
                 key={asset.name}
                 className={`asset-card${asset.fullWidth ? ' full-width' : ''}`}
-                onPointerEnter={() => ecosystemVideo && playCardVideo(asset.name)}
-                onPointerLeave={() => ecosystemVideo && resetCardVideo(asset.name)}
-                onFocus={() => ecosystemVideo && playCardVideo(asset.name)}
-                onBlur={() => ecosystemVideo && resetCardVideo(asset.name)}
+                onPointerEnter={(event) => {
+                  const video = event.currentTarget.querySelector('video');
+                  if (video) video.play().catch(() => {});
+                }}
+                onPointerLeave={(event) => {
+                  const video = event.currentTarget.querySelector('video');
+                  if (video) {
+                    video.pause();
+                    video.currentTime = 0;
+                  }
+                }}
+                onFocus={(event) => {
+                  const video = event.currentTarget.querySelector('video');
+                  if (video) video.play().catch(() => {});
+                }}
+                onBlur={(event) => {
+                  const video = event.currentTarget.querySelector('video');
+                  if (video) {
+                    video.pause();
+                    video.currentTime = 0;
+                  }
+                }}
               >
                 <img
                   className="asset-bg"
-                  src={configuredMediaUrl(homeMedia[asset.imageKey]) || asset.image}
+                  src={configuredMediaUrl(displayedHomeMedia[asset.imageKey]) || asset.image}
                   alt={asset.alt}
                   loading="lazy"
                   decoding="async"
                 />
-                {ecosystemVideo && (
+                {(configuredMediaUrl(displayedHomeMedia[asset.videoKey]) || futureVenturesVideo) && (
                   <div className="asset-video-shell" aria-hidden="true">
                     <video
-                      ref={(video) => {
-                        if (video) {
-                          videoRefs.current[asset.name] = [
-                            ...(videoRefs.current[asset.name] || []).filter((item) => item !== video),
-                            video,
-                          ];
-                        }
-                      }}
-                      className="asset-video asset-video-backdrop"
-                      src={ecosystemVideo}
+                      className="asset-video"
+                      src={configuredMediaUrl(displayedHomeMedia[asset.videoKey]) || futureVenturesVideo}
                       muted
                       loop
                       playsInline
-                      preload="metadata"
+                      preload="none"
                     />
-                    <video
-                      ref={(video) => {
-                        if (video) {
-                          videoRefs.current[asset.name] = [
-                            ...(videoRefs.current[asset.name] || []).filter((item) => item !== video),
-                            video,
-                          ];
-                        }
-                      }}
-                      className="asset-video asset-video-foreground"
-                      src={ecosystemVideo}
-                      muted
-                      loop
-                      playsInline
-                      preload="metadata"
-                    />
-                    <span className="asset-video-label">Hover preview</span>
                   </div>
                 )}
                 <div className="asset-content">
@@ -467,7 +488,7 @@ export default function Home() {
           <div className="projects-grid" ref={projectsViewportRef}>
             {[...projects].sort((first, second) => Number(second.id) - Number(first.id)).map((project) => {
               const category = project.category || 'Project';
-              const image = project.photos?.[0];
+              const image = previewProjectPhotos[String(project.id)] || project.photos?.[0];
               return (
                 <article className="project-card" key={project.id}>
                   <div className={`project-img ${projectCategoryClasses[category] || 'proj-real-estate'}`}>

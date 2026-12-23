@@ -122,7 +122,18 @@ export default function KycReview({ basePath = ROUTES.ADMIN_KYC_APPROVALS } = {}
                         if (event.key === "Enter") openInvestorDetails(user.id);
                       }}
                     >
-                      <td title="Double-click to view investor details">{user.investorId || "-"}</td>
+                      <td>
+                        {user.investorId ? (
+                          <button
+                            className="kyc-investor-id"
+                            type="button"
+                            onClick={() => openInvestorDetails(user.id)}
+                            aria-label={`Open investor ${user.investorId}`}
+                          >
+                            {user.investorId}
+                          </button>
+                        ) : "-"}
+                      </td>
                       <td><strong>{user.fullName || "-"}</strong></td>
                       <td>{user.email || "-"}</td>
                       <td>

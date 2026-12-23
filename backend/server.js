@@ -67,6 +67,7 @@ const employeeSchema = new mongoose.Schema({
   accountNumber: { type: String, required: true, trim: true },
   ifscCode: { type: String, required: true, trim: true, uppercase: true },
   bankBranch: { type: String, required: true, trim: true },
+  employeeImage: { type: String, default: "" },
   profilePicture: { type: String, default: "" },
   status: { type: String, default: "Active" }
 }, { collection: "employees", timestamps: true, versionKey: false });
@@ -527,7 +528,13 @@ const homeMediaSlotTypes = {
   ecosystemFarmland: "image",
   ecosystemCommercial: "image",
   ecosystemFutureVentures: "image",
-  ecosystemPreviewVideo: "video",
+  ecosystemRealEstateVideo: "video",
+  ecosystemFuelEnergyVideo: "video",
+  ecosystemFarmlandVideo: "video",
+  ecosystemCommercialVideo: "video",
+  ecosystemTechnologyVideo: "video",
+  ecosystemEducationVideo: "video",
+  ecosystemFutureVenturesVideo: "video",
   storyVideo: "video",
   pressEconomicTimes: "image",
   pressMoneycontrol: "image",
@@ -610,7 +617,7 @@ const facePhotoUpload = multer({
 
 const employeeCreateUpload = multer({
   storage: multer.diskStorage({
-    destination: (req, file, callback) => callback(null, file.fieldname === "profilePicture" ? uploadDirectory : employeeDocumentUploadDirectory),
+    destination: (req, file, callback) => callback(null, ["employeeImage", "profilePicture"].includes(file.fieldname) ? uploadDirectory : employeeDocumentUploadDirectory),
     filename: (req, file, callback) => {
       callback(null, `${crypto.randomUUID()}${path.extname(file.originalname).toLowerCase()}`);
     }
@@ -618,7 +625,7 @@ const employeeCreateUpload = multer({
   limits: { fileSize: maxImageSize },
   fileFilter: (req, file, callback) => {
     const extension = path.extname(file.originalname).toLowerCase();
-    const allowedFields = new Set(["profilePicture", "aadhaarFrontImage", "aadhaarBackImage", "panImage", "blankChequeImage"]);
+    const allowedFields = new Set(["employeeImage", "profilePicture", "aadhaarFrontImage", "aadhaarBackImage", "panImage", "blankChequeImage"]);
     if (!allowedFields.has(file.fieldname) || !allowedMediaExtensions.photos.has(extension) || !file.mimetype.startsWith("image/")) {
       return callback(new Error("Upload employee documents as JPG, PNG, or WEBP images."));
     }
@@ -1418,6 +1425,7 @@ const createEmployeeRecord = async (req, res) => {
     aadhaarNumber, panNumber
   } = req.body || {};
   const getDocument = (field) => req.files?.[field]?.[0];
+  const employeeImageFile = getDocument("employeeImage");
   const profilePictureFile = getDocument("profilePicture");
   const aadhaarFrontDocument = getDocument("aadhaarFrontImage");
   const aadhaarBackDocument = getDocument("aadhaarBackImage");
@@ -1468,6 +1476,7 @@ const createEmployeeRecord = async (req, res) => {
       accountNumber: accountNumber.trim(),
       ifscCode: ifscCode.trim().toUpperCase(),
       bankBranch: bankBranch.trim(),
+      employeeImage: employeeImageFile ? `/uploads/${employeeImageFile.filename}` : "",
       profilePicture: profilePictureFile ? `/uploads/${profilePictureFile.filename}` : "",
       status: "Active"
     };
@@ -1483,6 +1492,7 @@ const createEmployeeRecord = async (req, res) => {
 
 app.post("/api/employees", (req, res) => {
   employeeCreateUpload.fields([
+      { name: "employeeImage", maxCount: 1 },
       { name: "profilePicture", maxCount: 1 },
       { name: "aadhaarFrontImage", maxCount: 1 },
       { name: "aadhaarBackImage", maxCount: 1 },
@@ -2639,6 +2649,12 @@ app.patch("/api/users/:id/status", requireStaff("admin", "manager"), async (req,
     const data = await readDashboard();
     const user = (data.users || []).find((item) => Number(item.id) === Number(req.params.id));
     if (!user) return res.status(404).json({ message: "User not found" });
+
+    const currentStatus = String(user.approvalStatus || "Pending for Approval").toLowerCase();
+    if (["approved", "accept", "rejected", "reject"].includes(currentStatus)) {
+      const statusLabel = ["approved", "accept"].includes(currentStatus) ? "approved" : "rejected";
+      return res.status(409).json({ message: `User has already been ${statusLabel}` });
+    }
 
     user.approvalStatus = req.body.approvalStatus;
     if (req.body.approvalStatus === "Approved") {
