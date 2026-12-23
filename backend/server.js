@@ -223,6 +223,7 @@ const investorSupportTicketSchema = new mongoose.Schema({
   category: { type: String, required: true, trim: true, maxlength: 80 },
   message: { type: String, required: true, trim: true, maxlength: 2000 },
   status: { type: String, enum: ["Open", "In Progress", "Resolved"], default: "Open" },
+  type: { type: String, enum: ["request", "call"], default: "request" },
   messages: { type: [mongoose.Schema.Types.Mixed], default: [] }
 }, { collection: "investorsupporttickets", timestamps: true, versionKey: false });
 investorSupportTicketSchema.index({ userId: 1, createdAt: -1 });
@@ -711,7 +712,7 @@ app.get("/api/dashboard", async (req, res) => {
 app.get("/api/admin/recent-transactions", requireStaff("admin", "manager"), async (req, res) => {
   try {
     const [entries, data] = await Promise.all([
-      InvestorLedgerEntry.find({ type: "Investment" }).sort({ createdAt: -1 }).limit(50).lean(),
+      InvestorLedgerEntry.find({ type: "Investment" }).sort({ createdAt: -1 }).limit(req.query.all === "true" ? 0 : 50).lean(),
       readDashboard()
     ]);
     const names = new Map((data?.users || []).map((user) => [
@@ -2212,6 +2213,50 @@ app.post("/api/auth/reset-password", async (req, res) => {
   }
 });
 
+const passwordChangeFailures = new Map();
+
+app.post("/api/investor/change-password", requireInvestor, async (req, res) => {
+  const { currentPassword, newPassword, confirmPassword } = req.body || {};
+  const passwordPattern = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/;
+  if (typeof currentPassword !== "string" || !currentPassword) {
+    return res.status(400).json({ message: "Enter your current password." });
+  }
+  if (typeof newPassword !== "string" || !passwordPattern.test(newPassword) || newPassword !== confirmPassword) {
+    return res.status(400).json({ message: "Enter matching passwords with 8+ characters, uppercase, lowercase, number and symbol." });
+  }
+  if (newPassword === currentPassword) {
+    return res.status(400).json({ message: "New password must be different from the current password." });
+  }
+
+  const { userId, tokenHash } = req.investor;
+  const failures = passwordChangeFailures.get(userId);
+  if (failures && failures.count >= 5 && failures.until > Date.now()) {
+    return res.status(429).json({ message: "Too many wrong attempts. Try again after 15 minutes." });
+  }
+
+  try {
+    const credential = await UserCredential.findOne({ userId });
+    const [, salt, storedHash] = String(credential?.passwordHash || "").split("$");
+    const expected = Buffer.from(storedHash || "", "hex");
+    if (!expected.length || !crypto.timingSafeEqual(crypto.scryptSync(currentPassword, salt, expected.length), expected)) {
+      const count = failures && failures.until > Date.now() ? failures.count + 1 : 1;
+      passwordChangeFailures.set(userId, { count, until: Date.now() + 15 * 60 * 1000 });
+      // 400, not 401: a 401 would sign the investor out
+      return res.status(400).json({ message: "Current password is wrong." });
+    }
+
+    const newSalt = crypto.randomBytes(16).toString("hex");
+    const newHash = crypto.scryptSync(newPassword, newSalt, 64).toString("hex");
+    await UserCredential.updateOne({ _id: credential._id }, { passwordHash: `scrypt$${newSalt}$${newHash}` });
+    await InvestorSession.deleteMany({ userId, tokenHash: { $ne: tokenHash } });
+    passwordChangeFailures.delete(userId);
+    return res.json({ message: "Password changed successfully." });
+  } catch (error) {
+    console.error("Change password failed:", error);
+    return res.status(500).json({ message: "Unable to change password right now." });
+  }
+});
+
 app.delete("/api/investor/session", requireInvestor, async (req, res) => {
   try {
     await InvestorSession.deleteOne({ tokenHash: req.investor.tokenHash });
@@ -2396,7 +2441,8 @@ app.get("/api/investor/support", requireInvestor, async (req, res) => {
     const tickets = await InvestorSupportTicket.find({ userId: req.investor.userId })
       .sort({ createdAt: -1 })
       .lean();
-    return res.json({ tickets: tickets.map(({ userId, ...ticket }) => ticket) });
+    const investorName = req.investor.user.fullName || "Investor";
+    return res.json({ tickets: tickets.map(({ userId, ...ticket }) => ({ ...ticket, investorName })) });
   } catch (error) {
     console.error("Unable to load investor support tickets:", error);
     return res.status(500).json({ message: "Unable to load support requests." });
@@ -2429,6 +2475,45 @@ app.post("/api/investor/support", requireInvestor, supportAttachmentUpload.array
   }
 });
 
+app.post("/api/investor/support/call-request", requireInvestor, async (req, res) => {
+  const subject = String(req.body?.subject || "").trim().slice(0, 120) || "Call request";
+  const message = String(req.body?.message || "").trim().slice(0, 2000) || "Please call me back.";
+
+  try {
+    const pending = await InvestorSupportTicket.exists({ userId: req.investor.userId, type: "call", status: { $ne: "Resolved" } });
+    if (pending) return res.status(409).json({ message: "You already have an open call request. We will call you soon." });
+
+    const ticket = await InvestorSupportTicket.create({
+      userId: req.investor.userId,
+      type: "call",
+      subject,
+      category: "Other",
+      message,
+      messages: [supportMessagePayload(message, "investor", "Investor")]
+    });
+
+    const adminEmail = String(process.env.ADMIN_EMAIL || "").trim().toLowerCase();
+    if (adminEmail) {
+      const { fullName, mobileNumber } = req.investor.user;
+      try {
+        await StaffNotification.create({
+          recipientRole: "admin",
+          recipientId: adminEmail,
+          title: "Investor requested a call",
+          message: `${fullName || "An investor"}${mobileNumber ? ` (${mobileNumber})` : ""} asked for a call: ${subject}`
+        });
+      } catch (notificationError) {
+        console.error("Call request saved, but the admin notification failed:", notificationError);
+      }
+    }
+
+    return res.status(201).json({ ticketId: String(ticket._id) });
+  } catch (error) {
+    console.error("Unable to create call request:", error);
+    return res.status(500).json({ message: "Unable to send your call request." });
+  }
+});
+
 app.get("/api/staff/support", requireStaff("admin", "manager", "employee"), async (req, res) => {
   try {
     const [tickets, dashboard] = await Promise.all([
@@ -2446,12 +2531,14 @@ app.get("/api/staff/support", requireStaff("admin", "manager", "employee"), asyn
         category: ticket.category,
         message: ticket.message,
         status: ticket.status,
+        type: ticket.type || "request",
         messages: ticket.messages || [],
         submittedAt: ticket.createdAt,
         investor: {
           fullName: investor?.fullName || `Investor ${userId}`,
           email: investor?.email || "",
-          investorId: investor?.investorId || ""
+          investorId: investor?.investorId || "",
+          mobileNumber: investor?.mobileNumber || ""
         }
       };
     });

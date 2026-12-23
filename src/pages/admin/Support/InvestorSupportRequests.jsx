@@ -4,6 +4,7 @@ import { FiClock, FiMail, FiRefreshCw, FiSend } from "react-icons/fi";
 import { ROUTES } from "../../../routes/routesPath";
 import { apiAssetUrl } from "../../../config/api";
 import { getStaffSupportRequests, sendStaffSupportMessage, updateStaffSupportStatus } from "../../../services/staffSupportService";
+import SupportTicket from "../../../components/SupportTicket/SupportTicket";
 import "./InvestorSupportRequests.css";
 
 const readStoredSession = (key) => {
@@ -32,6 +33,7 @@ export default function InvestorSupportRequests({ staffRole }) {
   const [replies, setReplies] = useState({});
   const [replyFiles, setReplyFiles] = useState({});
   const [busyTicket, setBusyTicket] = useState("");
+  const [openTicketId, setOpenTicketId] = useState("");
 
   useEffect(() => {
     if (!session?.accessToken) return undefined;
@@ -101,17 +103,21 @@ export default function InvestorSupportRequests({ staffRole }) {
       ) : (
         <div className="staff-support__list">
           {requests.map((request) => (
-            <article className="staff-support__request" key={request.id}>
-              <div className="staff-support__request-heading">
-                <div>
-                  <span className="staff-support__category">{request.category}</span>
-                  <h2>{request.subject}</h2>
-                </div>
-                <span className={`staff-support__status staff-support__status--${String(request.status).toLowerCase().replace(/\s+/g, "-")}`}>
-                  {request.status}
-                </span>
-              </div>
-              <p className="staff-support__message">{request.message}</p>
+            <SupportTicket
+              key={request.id}
+              id={request.id}
+              name={request.investor?.fullName || "Investor"}
+              subject={request.subject}
+              status={request.status}
+              isCall={request.type === "call"}
+              isOpen={openTicketId === request.id}
+              onToggle={() => setOpenTicketId(openTicketId === request.id ? "" : request.id)}
+            >
+              <span className="staff-support__category">{request.category}</span>
+              {request.type === "call" && request.investor?.mobileNumber && (
+                <a className="staff-support__call" href={`tel:${request.investor.mobileNumber}`}>Call {request.investor.mobileNumber}</a>
+              )}
+              {!request.messages?.length && <p className="staff-support__message">{request.message}</p>}
               <section className="staff-support__conversation"><h3>Conversation</h3>
                 {(request.messages || []).map((item) => <div className="staff-support__message-item" key={item.id || item.createdAt}><strong>{item.senderName || item.senderRole}</strong><p>{item.message}</p><small>{formatDate(item.createdAt)}</small>{(item.attachments || []).map((file) => <a key={file.url} href={apiAssetUrl(file.url)} target="_blank" rel="noreferrer">{file.name}</a>)}</div>)}
                 <form onSubmit={async (event) => { event.preventDefault(); setBusyTicket(request.id); try { await sendStaffSupportMessage(session.accessToken, request.id, replies[request.id] || "", replyFiles[request.id] || []); setReplies({ ...replies, [request.id]: "" }); setReplyFiles({ ...replyFiles, [request.id]: [] }); setReloadKey((key) => key + 1); } catch (failure) { setError(failure.message || "Unable to send reply."); } finally { setBusyTicket(""); } }}>
@@ -136,7 +142,7 @@ export default function InvestorSupportRequests({ staffRole }) {
                 )}
                 <span><FiClock aria-hidden="true" />{formatDate(request.submittedAt)}</span>
               </footer>
-            </article>
+            </SupportTicket>
           ))}
         </div>
       )}

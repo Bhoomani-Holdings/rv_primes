@@ -309,6 +309,11 @@ function AppRoutes() {
         />
 
         <Route
+          path="transactions"
+          element={<AdminDashboard initialPage="Transactions" />}
+        />
+
+        <Route
           path="settings"
           element={<AdminDashboard initialPage="Settings" />}
         />
