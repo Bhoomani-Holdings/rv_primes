@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import { useState, useEffect } from 'react'
 import config from './kycdetailsconfigurations.json'
 import { Input } from '../../../components/forms/Input/Input'
 import { validateField } from '../KYCDetails/kycfieldvalidate.js'
@@ -13,13 +13,22 @@ import FaceCapture from '../../../components/FaceCapture/FaceCapture'
 import { FACE_ANGLES } from '../../../components/FaceCapture/faceAngles'
 import styles from './KycDetails.module.css'
 
-export const KycDetails = ({ investorMode = false, onCancel, onInvestorKycSubmitted }) => {
+export const KycDetails = ({
+    investorMode = false,
+    onCancel,
+    onInvestorKycSubmitted,
+    staffCustomerEmail = "",
+    onStaffKycSubmitted
+}) => {
+    const staffMode = Boolean(staffCustomerEmail)
     const navigate = useNavigate()
     const dispatch = useDispatch()
 
-    const savedData = useSelector(
+    const registrationKycInfo = useSelector(
         state => state.registration?.kycInfo || {}
     )
+    const [emptyKycInfo] = useState({})
+    const savedData = staffMode ? emptyKycInfo : registrationKycInfo
     const basicInfo = useSelector(state => state.registration?.basicInfo || {})
     const [investorKycData] = useState(() => {
         if (!investorMode) return {}
@@ -125,7 +134,7 @@ export const KycDetails = ({ investorMode = false, onCancel, onInvestorKycSubmit
         }))
     })
     useEffect(() => {
-        if (!investorMode && Object.keys(savedData).length > 0) {
+        if (!investorMode && !staffMode && Object.keys(savedData).length > 0) {
 
             const updatedData = config.map(field => ({
                 ...field,
@@ -144,7 +153,7 @@ export const KycDetails = ({ investorMode = false, onCancel, onInvestorKycSubmit
             setFormData(updatedData)
         }
 
-    }, [investorMode, savedData])
+    }, [investorMode, savedData, staffMode])
 
     const handleChange = (event) => {
         validateField(event, formData, setFormData)
@@ -160,7 +169,7 @@ export const KycDetails = ({ investorMode = false, onCancel, onInvestorKycSubmit
     }
 
     const handlePrev = () => {
-        if (investorMode) {
+        if (investorMode || staffMode) {
             onCancel?.()
             return
         }
@@ -301,13 +310,15 @@ export const KycDetails = ({ investorMode = false, onCancel, onInvestorKycSubmit
                 facePhotos: facePhotosPayload
             };
 
-            const email = investorMode ? investorEmail : basicInfo.email
-            if (!email) throw new Error("Unable to identify the signed-in investor. Please sign in again.")
+            const email = investorMode ? investorEmail : staffMode ? staffCustomerEmail : basicInfo.email
+            if (!email) throw new Error("Unable to identify the investor. Please try again.")
 
-            dispatch(saveKycInfo(finalData));
+            if (!staffMode) dispatch(saveKycInfo(finalData));
             const updatedInvestor = await submitUserKyc(email, finalData)
 
-            if (investorMode) {
+            if (staffMode) {
+                onStaffKycSubmitted?.(updatedInvestor)
+            } else if (investorMode) {
                 const savedInvestor = JSON.parse(sessionStorage.getItem("investorSession") || "{}")
                 const investorSession = {
                     ...savedInvestor,
@@ -375,16 +386,19 @@ export const KycDetails = ({ investorMode = false, onCancel, onInvestorKycSubmit
                         onCapture={handleFaceCapture}
                         error={faceError}
                     />
-                    <p className={styles.faceConsent}>By continuing, you confirm that you are capturing your own images and consent to their use for this KYC review.</p>
+                    <p className={styles.faceConsent}>{staffMode
+                        ? "By continuing, you confirm the customer is present and has consented to these images being used for this KYC review."
+                        : "By continuing, you confirm that you are capturing your own images and consent to their use for this KYC review."}</p>
                 </div>
             </div>
 
             <div className={styles.buttonContainer}>
                 <button
                     className={styles.prevBtn}
+                    type="button"
                     onClick={handlePrev}
                 >
-                    {investorMode ? "Back" : "Previous"}
+                    {investorMode || staffMode ? "Cancel" : "Previous"}
                 </button>
 
                 <button
@@ -393,7 +407,7 @@ export const KycDetails = ({ investorMode = false, onCancel, onInvestorKycSubmit
                     className={styles.nextBtn}
                     disabled={isSubmitting}
                 >
-                    {isSubmitting ? "Saving..." : "Next"}
+                    {isSubmitting ? "Saving..." : staffMode ? "Save KYC & continue" : "Next"}
                 </button>
             </div>
             {submitError && <p role="alert">{submitError}</p>}

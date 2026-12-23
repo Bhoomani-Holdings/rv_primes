@@ -20,6 +20,14 @@
   animation: aipRise 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
 
+.aip-dialog--home {
+  width: min(94vw, calc(82vh * 1200 / 1026));
+}
+
+.aip-dialog--project {
+  width: min(94vw, calc(82vh * 1200 / 860));
+}
+
 .aip-stage {
   position: relative;
   flex: none;
@@ -35,6 +43,42 @@
   height: auto;
 }
 
+.aip-stage--home {
+  aspect-ratio: 1200 / 1026;
+}
+
+.aip-stage--home img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+}
+
+.aip-stage--project {
+  aspect-ratio: 1200 / 860;
+}
+
+.aip-stage--project img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+}
+
+.aip-stage--home .aip-hotspot-close {
+  left: 92.2%;
+  top: 0.6%;
+  width: 8%;
+  height: 9%;
+}
+
+.aip-stage--project .aip-hotspot-close {
+  left: 92.2%;
+  top: 0.3%;
+  width: 8%;
+  height: 11%;
+}
+
 /* Hotspots are positioned as a share of the artwork, so they stay aligned at every size. */
 .aip-hotspot {
   position: absolute;
@@ -48,18 +92,25 @@
 }
 
 .aip-hotspot-explore {
-  left: 37%;
-  top: 81.5%;
-  width: 26%;
-  height: 6.5%;
+  left: 33%;
+  top: 85.5%;
+  width: 34%;
+  height: 7%;
 }
 
 .aip-hotspot-close {
-  left: 82.6%;
-  top: 9.5%;
-  width: 6%;
-  height: 8%;
+  display: grid;
+  place-items: center;
+  color: #c62828;
+  font-size: clamp(16px, 2vw, 25px);
+  font-weight: 700;
+  line-height: 1;
   border-radius: 50%;
+}
+
+.aip-hotspot-close::before {
+  content: '×';
+  text-shadow: 0 0 4px #fff, 0 0 2px #fff;
 }
 
 .aip-hotspot-explore:hover,
@@ -70,8 +121,14 @@
 
 .aip-hotspot-close:hover,
 .aip-hotspot-close:focus-visible {
-  background: rgba(20, 14, 8, 0.08);
-  box-shadow: 0 0 0 2px rgba(120, 84, 35, 0.5);
+  background: rgba(220, 38, 38, 0.14);
+  box-shadow: 0 0 0 2px rgba(185, 28, 28, 0.8);
+}
+
+.aip-hotspot-close:active {
+  color: #fff;
+  background: #dc2626;
+  transform: scale(0.94);
 }
 
 .aip-hotspot:focus-visible {
@@ -103,7 +160,6 @@
 @media (max-width: 640px) {
   .aip-dialog { width: 94vw; }
   .aip-stage { border-radius: 14px; }
-  .aip-hotspot-explore { top: 80.5%; height: 8%; }
 }
 
 @media (prefers-reduced-motion: reduce) {

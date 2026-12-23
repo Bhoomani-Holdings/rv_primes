@@ -62,6 +62,11 @@
     padding-right: 45px;
 }
 
+.password-container input::-ms-reveal,
+.password-container input::-ms-clear {
+    display: none;
+}
+
 /* Eye Icon */
 .eye-icon {
     position: absolute;

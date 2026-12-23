@@ -1,12 +1,20 @@
 import { useEffect, useRef } from 'react';
-import guideImage from '../../assets/home/active-projects-guide.jpeg';
+import homeGuideImage from '../../assets/home/active-projects-guide-home.jpeg';
+import projectGuideImage from '../../assets/home/active-projects-guide-project.jpeg';
 import './ActiveProjectsIntro.css';
 
-// Pop-up shown while the visitor scrolls from "Our Ecosystem" towards "Featured Projects".
-// The clickable areas sit over the button and the close icon printed in the artwork.
-export default function ActiveProjectsIntro({ onClose, onExplore }) {
+// Pop-up shown as the visitor reaches featured projects.
+// The Explore hotspot overlays the artwork CTA; close uses an overlaid control.
+export default function ActiveProjectsIntro({ onClose, onExplore, showExploreAction = true }) {
   const closeRef = useRef(null);
   const onCloseRef = useRef(onClose);
+  const closeGuide = () => {
+    if (showExploreAction && onExplore) {
+      onExplore({ fromClose: true });
+      return;
+    }
+    onClose();
+  };
 
   useEffect(() => {
     onCloseRef.current = onClose;
@@ -37,31 +45,38 @@ export default function ActiveProjectsIntro({ onClose, onExplore }) {
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <section className="aip-dialog" role="dialog" aria-modal="true" aria-labelledby="aip-title">
+      <section
+        className={`aip-dialog aip-dialog--${showExploreAction ? 'home' : 'project'}`}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="aip-title"
+      >
         <h2 id="aip-title" className="aip-visually-hidden">Explore active projects</h2>
 
-        <div className="aip-stage">
+        <div className={`aip-stage aip-stage--${showExploreAction ? 'home' : 'project'}`}>
           <img
-            src={guideImage}
+            src={showExploreAction ? homeGuideImage : projectGuideImage}
             alt="How to invest in 6 simple steps with Bhoomani Holdings Private Limited"
-            width="1600"
-            height="1200"
+            width="1200"
+            height={showExploreAction ? 1026 : 860}
           />
 
           <button
             ref={closeRef}
             type="button"
             className="aip-hotspot aip-hotspot-close"
-            aria-label="Close and view featured projects"
-            onClick={() => onExplore({ fromClose: true })}
+            aria-label={showExploreAction ? 'Close and view featured projects' : 'Close investment guide'}
+            onClick={closeGuide}
           />
 
-          <button
-            type="button"
-            className="aip-hotspot aip-hotspot-explore"
-            aria-label="Explore active projects"
-            onClick={() => onExplore({ fromClose: false })}
-          />
+          {showExploreAction && (
+            <button
+              type="button"
+              className="aip-hotspot aip-hotspot-explore"
+              aria-label="Explore active projects"
+              onClick={() => onExplore({ fromClose: false })}
+            />
+          )}
         </div>
 
       </section>

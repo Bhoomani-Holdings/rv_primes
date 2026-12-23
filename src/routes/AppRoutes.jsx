@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import { useEffect } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { ROUTES } from './routesPath';
 
@@ -28,6 +28,7 @@ import InvestorDashboard from '../pages/investor/investordashboard/investordashb
 import InvestorProfile from '../pages/investor/InvestorProfile';
 import InvestorKycApprovals from '../pages/investor/kycapproval/KycApprovals';
 import InvestorPaymentGateway from '../pages/investor/payment/InvestorPaymentGateway';
+import InvestorCart from '../pages/investor/cart/InvestorCart';
 
 import AdminDashboard from '../pages/admin/AdminDashboard/admindashboard';
 
@@ -166,6 +167,11 @@ function AppRoutes() {
         />
 
         <Route
+          path="projects/:projectId"
+          element={<ProjectDetails investorMode />}
+        />
+
+        <Route
           path="profile"
           element={<InvestorProfile />}
         />
@@ -215,6 +221,11 @@ function AppRoutes() {
           element={<InvestorPaymentGateway />}
         />
 
+        <Route
+          path="cart"
+          element={<InvestorCart />}
+        />
+
       </Route>
 
       {/* Admin */}
@@ -253,8 +264,23 @@ function AppRoutes() {
         />
 
         <Route
+          path="users/new"
+          element={<AdminDashboard initialPage="Add User" />}
+        />
+
+        <Route
           path="users/:userId"
           element={<AdminDashboard initialPage="User Details" />}
+        />
+
+        <Route
+          path="bank-approvals"
+          element={<AdminDashboard initialPage="Bank Approvals" />}
+        />
+
+        <Route
+          path="site-statistics"
+          element={<AdminDashboard initialPage="Site Statistics" />}
         />
 
         <Route

@@ -17,21 +17,6 @@ const fallbackImages = {
   Commercial: commercialImg
 };
 
-function ProjectCardImage({ project }) {
-  const fallbackImage = fallbackImages[project.category] || realEstateImg;
-  const photo = project.photos?.[0] ? apiAssetUrl(project.photos[0]) : fallbackImage;
-  const [failed, setFailed] = useState(false);
-
-  return (
-    <img
-      src={failed ? fallbackImage : photo}
-      alt={project.name || 'Project'}
-      loading="lazy"
-      onError={() => setFailed(true)}
-    />
-  );
-}
-
 export default function ViewProjects({ initialCategory = 'All', pageTitle }) {
   const navigate = useNavigate();
   const [projects, setProjects] = useState([]);
@@ -107,6 +92,7 @@ export default function ViewProjects({ initialCategory = 'All', pageTitle }) {
         ) : (
           <div className="pl-grid">
             {visible.map((project) => {
+              const image = apiAssetUrl(project.photos?.[0]) || fallbackImages[project.category] || realEstateImg;
               return (
                 <article
                   key={project.id}
@@ -123,7 +109,7 @@ export default function ViewProjects({ initialCategory = 'All', pageTitle }) {
                   }}
                 >
                   <div className="pl-card-image">
-                    <ProjectCardImage project={project} />
+                    <img src={image} alt={project.name || 'Project'} loading="lazy" />
                     <span className="pl-card-tag">{project.category || 'Project'}</span>
                   </div>
                   <div className="pl-card-body">

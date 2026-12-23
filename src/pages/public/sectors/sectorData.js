@@ -5,7 +5,7 @@ import commercialImg from '../../../assets/ecosystem/commercial.jpg';
 import futureVenturesImg from '../../../assets/ecosystem/future-ventures.jpg';
 
 // `category` must match the project category saved by the admin panel / backend.
-// Sectors without a project category show a "coming soon" state.
+// Future Ventures has no project category yet, so it shows a "coming soon" state.
 export const sectors = [
   {
     slug: 'real-estate',
@@ -46,26 +46,6 @@ export const sectors = [
     tagline: 'High-yield commercial spaces in prime business districts.',
     intro:
       'We invest in commercial spaces in prime business districts, including offices and retail, designed to deliver steady rental-led returns over the long term.',
-  },
-  {
-    slug: 'technology',
-    name: 'Technology',
-    category: null,
-    icon: '💻',
-    image: futureVenturesImg,
-    plainHero: true,
-    tagline: 'Technology-driven solutions for smarter assets and operations.',
-    intro: 'Technology supports our broader ecosystem through asset tracking, communication, operational efficiency and digital platforms. Opportunities in this sector will be shared here as they are announced.',
-  },
-  {
-    slug: 'education',
-    name: 'Education',
-    category: null,
-    icon: '🎓',
-    image: realEstateImg,
-    plainHero: true,
-    tagline: 'Education initiatives creating knowledge and opportunity for the future.',
-    intro: 'We see education as an important part of long-term growth and opportunity. Projects in this sector will be listed here as they are announced.',
   },
   {
     slug: 'future-ventures',

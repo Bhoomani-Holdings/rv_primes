@@ -12,6 +12,8 @@ export default function ProjectDetailSections({
   fullAddress,
   hasCoordinates,
   mapLink,
+  photos,
+  videos,
   name
 }) {
   const mapQuery = hasCoordinates
@@ -109,6 +111,8 @@ export default function ProjectDetailSections({
         ) : (
           <p className="pd-reference-empty">No project document has been added to this listing.</p>
         )}
+        {photos.length > 0 && <div className="pd-gallery-grid">{photos.map((photo, index) => <figure key={`${photo}-doc-${index}`}><img src={photo} alt={`${name} project view ${index + 1}`} loading="lazy" /></figure>)}</div>}
+        {videos.length > 0 && <div className="pd-video-grid">{videos.map((video, index) => <video key={`${video}-${index}`} src={video} controls preload="metadata" aria-label={`${name} project video ${index + 1}`} />)}</div>}
       </section>
 
       <section id="tenure-exit" className="pd-reference-card" aria-labelledby="pd-terms-title">

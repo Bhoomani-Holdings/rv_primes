@@ -2,7 +2,7 @@ import {criteria} from '../BasicInfo/basicinfovalidations'
 
 
 export const validateField=(event, formData, setFormData)=>{
-    const {name, value, type, checked}=event.target
+    const {name, value}=event.target
     const updatedFormData=formData.map(item=>{
         if(item.name===name){
             let _value=value

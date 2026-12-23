@@ -1,4 +1,3 @@
-import React from "react";
 import './TextArea.css'
 
 function TextArea({label,name,value,error,onChange,autoComplete,}){

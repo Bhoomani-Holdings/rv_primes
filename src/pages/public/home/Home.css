@@ -359,7 +359,6 @@ section {
   inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: cover;
 }
 
 .asset-video-backdrop {
@@ -426,6 +425,7 @@ section {
   transform: scale(1);
 }
 
+.asset-card.is-playing .asset-video-shell,
 .asset-card:hover .asset-video-shell,
 .asset-card:focus-visible .asset-video-shell {
   opacity: 1;
@@ -492,13 +492,10 @@ section {
 }
 
 /* Client-demo refinements: stronger card typography and always-visible imagery. */
+/* Ecosystem heading text now matches the "Why Choose Us" section
+   (eyebrow 18px bold, paragraph 19px) and uses the shared responsive sizes. */
 .ecosystem .section-eyebrow-text {
-  font-size: 26px;
   font-weight: 700;
-}
-
-.ecosystem-desc {
-  font-weight: 500;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2397,10 +2394,10 @@ section {
 
 /* Final client-demo adjustments: Our Ecosystem paragraph and featured imagery. */
 .ecosystem .ecosystem-desc {
-  font-family: Arial, Helvetica, sans-serif;
-  font-size: 27px;
-  font-weight: 600;
-  line-height: 1.65;
+  font-family: var(--font-sans);
+  font-weight: 400;
+  line-height: 1.9;
+  max-width: 100%;
 }
 
 /* Fit the real-estate photo within the same featured-image frame as the other cards. */
@@ -2549,6 +2546,47 @@ section {
   object-position: center;
 }
 
+.project-card-details-link {
+  position: absolute;
+  z-index: 4;
+  inset: 0;
+  border-radius: inherit;
+  color: inherit;
+  text-decoration: none;
+}
+
+.project-card-details-link:focus-visible {
+  outline: 3px solid var(--gold-light);
+  outline-offset: -4px;
+}
+
+.project-card-link-label {
+  position: absolute;
+  top: 23%;
+  left: 50%;
+  padding: 11px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  color: rgba(255, 255, 255, 0.82);
+  backdrop-filter: blur(2px);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, -50%) translateY(6px);
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.project-card-details-link:hover .project-card-link-label,
+.project-card-details-link:focus-visible .project-card-link-label {
+  opacity: 1;
+  transform: translate(-50%, -50%);
+}
+
 .projects-grid .project-img-visual {
   position: relative;
   z-index: 0;
@@ -2569,6 +2607,8 @@ section {
 }
 
 .projects-grid .project-cta {
+  position: relative;
+  z-index: 5;
   margin-top: auto;
 }
 
@@ -2681,6 +2721,12 @@ section {
   color: var(--white);
   font-size: 24px;
   cursor: pointer;
+}
+
+.signup-steps-close:hover {
+  border-color: #ef4444;
+  background: #ef4444;
+  color: #fff;
 }
 
 .signup-steps-intro {
@@ -3002,26 +3048,6 @@ section {
   .highlight-item:last-child {
     border-bottom: none;
   }
-}
-
-/* Scroll marker for the active-projects pop-up (kept invisible) */
-.aip-sentinel {
-  height: 1px;
-  width: 100%;
-  pointer-events: none;
-}
-
-/* Keep a visible gold underline beneath View All Projects at all times. */
-.projects-header-actions .view-all {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  width: fit-content;
-  padding: 0 0 8px;
-  border-bottom: 2px solid var(--gold);
-  text-decoration: none;
-  transition: color 0.25s ease, border-color 0.25s ease;
 }
 
 .projects-header-actions .view-all:hover,

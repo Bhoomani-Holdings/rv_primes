@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { authApi } from "../../api/authApi";
 import "./OtpVerification.css";
 
@@ -35,13 +35,6 @@ export default function OtpVerification({
   const normalizedMobile = String(mobileNumber || "").replace(/\D/g, "").slice(-10);
 
   useEffect(() => {
-    if (!normalizedMobile || normalizedMobile.length !== 10) return;
-    // Auto-send on mount
-    handleSend();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  useEffect(() => {
     if (expiresIn <= 0) return undefined;
     const id = window.setInterval(() => setExpiresIn((s) => Math.max(0, s - 1)), 1000);
     return () => window.clearInterval(id);
@@ -53,7 +46,7 @@ export default function OtpVerification({
     return () => window.clearInterval(id);
   }, [cooldown]);
 
-  const handleSend = async () => {
+  const handleSend = useCallback(async () => {
     setError("");
     setMessage("");
     if (!/^[6-9]\d{9}$/.test(normalizedMobile)) {
@@ -80,7 +73,15 @@ export default function OtpVerification({
     } finally {
       setSending(false);
     }
-  };
+  }, [email, normalizedMobile, purpose]);
+
+  useEffect(() => {
+    if (!normalizedMobile || normalizedMobile.length !== 10) return undefined;
+    const timerId = window.setTimeout(() => {
+      void handleSend();
+    }, 0);
+    return () => window.clearTimeout(timerId);
+  }, [handleSend, normalizedMobile]);
 
   const handleChange = (index, value) => {
     const digit = value.replace(/\D/g, "").slice(-1);

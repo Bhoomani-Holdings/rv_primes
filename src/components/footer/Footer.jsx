@@ -1,4 +1,3 @@
-import React,{useState} from "react";
 import { Link } from "react-router-dom";
 import { ROUTES } from "../../routes/routesPath";
 import "./Footer.css";
@@ -10,10 +9,10 @@ function Footer() {
                 <div className="footer-container">
                     {/* Left Section */}
                     <div className="footer-brand">
-                        <div className="footer-logo">
+                        <Link to={ROUTES.HOME} className="footer-logo" aria-label="Go to home page" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>
                             <img className="footer-icon" src="/Bhoomani%20Holdings%20LOGO.png" alt="Bhoomani Holdings logo" />
                             <h2>Bhoomani Holdings</h2>
-                        </div>
+                        </Link>
 
                         <p className="footer-desc">
                             Building sustainable assets and creating
@@ -70,9 +69,9 @@ function Footer() {
                             <span aria-hidden="true">📞</span>
                             <span>+91 70362 80364</span>
                         </a>
-                        <a className="contact-item" href="mailto:info@bhoomaniholdings.com">
+                        <a className="contact-item" href="mailto:Raghuvind@Bhoomaniholdings.com">
                             <span aria-hidden="true">✉️</span>
-                            <span>info@bhoomaniholdings.com</span>
+                            <span>Raghuvind@Bhoomaniholdings.com</span>
                         </a>
                         <a
                             className="contact-item"

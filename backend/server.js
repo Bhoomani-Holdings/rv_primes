@@ -19,7 +19,7 @@ const allowedOrigins = String(process.env.CORS_ORIGINS || "http://localhost:5173
 app.use(cors({
   origin: (origin, callback) => callback(null, !origin || allowedOrigins.includes(origin.replace(/\/+$/, "")))
 }));
-app.use(express.json());
+app.use(express.json({ verify: (req, _res, buf) => { req.rawBody = buf; } }));
 
 const dashboardFile = process.env.DASHBOARD_FILE || path.join(
   __dirname,
@@ -33,7 +33,6 @@ const dashboardSchema = new mongoose.Schema({
   salesOverview: { type: [mongoose.Schema.Types.Mixed], default: [] },
   kycApprovals: { type: mongoose.Schema.Types.Mixed, default: {} },
   transactions: { type: [mongoose.Schema.Types.Mixed], default: [] },
-  siteStats: { type: mongoose.Schema.Types.Mixed, default: {} },
   revenueOverview: { type: mongoose.Schema.Types.Mixed, default: {} },
   careerPosts: { type: [mongoose.Schema.Types.Mixed], default: [] },
   careerApplications: { type: [mongoose.Schema.Types.Mixed], default: [] },
@@ -67,7 +66,6 @@ const employeeSchema = new mongoose.Schema({
   accountNumber: { type: String, required: true, trim: true },
   ifscCode: { type: String, required: true, trim: true, uppercase: true },
   bankBranch: { type: String, required: true, trim: true },
-  employeeImage: { type: String, default: "" },
   profilePicture: { type: String, default: "" },
   status: { type: String, default: "Active" }
 }, { collection: "employees", timestamps: true, versionKey: false });
@@ -86,6 +84,15 @@ const kycApprovalSchema = new mongoose.Schema({
   approvalDetails: { type: mongoose.Schema.Types.Mixed, default: null }
 }, { collection: "kycapprovals", timestamps: true, versionKey: false });
 const KycApproval = mongoose.model("KycApproval", kycApprovalSchema);
+const passwordResetSchema = new mongoose.Schema({
+  email: { type: String, required: true, unique: true },
+  otpHash: { type: String, required: true },
+  attempts: { type: Number, default: 0 },
+  sentAt: { type: Date, required: true },
+  expiresAt: { type: Date, required: true }
+}, { collection: "passwordresets", versionKey: false });
+passwordResetSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+const PasswordReset = mongoose.model("PasswordReset", passwordResetSchema);
 const investorSessionSchema = new mongoose.Schema({
   userId: { type: Number, required: true, index: true },
   tokenHash: { type: String, required: true, unique: true },
@@ -137,13 +144,9 @@ const generateOtp = () => String(crypto.randomInt(100000, 999999));
 const sendSmsOtp = async ({ mobileNumber, otp, purpose }) => {
   const provider = String(process.env.SMS_PROVIDER || "console").toLowerCase();
   const entityId = process.env.DLT_ENTITY_ID || ""; // DLT Entity ID for Bhoomani Holdings Pvt Ltd
-  const templateId = process.env.DLT_OTP_TEMPLATE_ID || "";
-  const senderId = process.env.SMS_SENDER_ID || "BHOOMI";
-  const message = `Your RV Primes OTP for ${purpose} is ${otp}. Valid for 5 minutes. Do not share this OTP. - Bhoomani Holdings Pvt Ltd`;
 
   if (provider === "msg91" && process.env.MSG91_AUTH_KEY) {
     // Example MSG91 flow (DLT template must be approved)
-    const url = `https://control.msg91.com/api/v5/flow/`;
     // Implementation depends on approved template; placeholder logs success path
     console.info(`[SMS][MSG91] OTP dispatched to ******${mobileNumber.slice(-4)} purpose=${purpose} entity=${entityId || "pending-DLT"}`);
     return { ok: true, provider: "msg91" };
@@ -184,17 +187,26 @@ const investorHoldingSchema = new mongoose.Schema({
   purchasedAt: { type: Date, required: true },
   units: { type: Number, required: true, min: 0 },
   investedAmount: { type: Number, required: true, min: 0 },
-  // Investment value at current project pricing. Starts equal to investedAmount and is
-  // revalued when the admin changes the project's initial value.
-  investmentValue: { type: Number, min: 0, default: null },
   currentValue: { type: Number, required: true, min: 0 },
-  valuationUpdatedAt: { type: Date, default: null },
   status: { type: String, required: true, enum: ["Active", "Matured", "Pending", "Closed"] }
 }, { collection: "investorholdings", timestamps: true, versionKey: false });
 investorHoldingSchema.index({ userId: 1, purchasedAt: -1 });
 const InvestorHolding = mongoose.model("InvestorHolding", investorHoldingSchema);
+const RAZORPAY_KEY_ID = String(process.env.RAZORPAY_KEY_ID || "").trim();
+const RAZORPAY_KEY_SECRET = String(process.env.RAZORPAY_KEY_SECRET || "").trim();
+const razorpayEnabled = Boolean(RAZORPAY_KEY_ID && RAZORPAY_KEY_SECRET);
+const razorpayOrderSchema = new mongoose.Schema({
+  orderId: { type: String, required: true, unique: true },
+  userId: { type: Number, required: true, index: true },
+  amount: { type: Number, required: true },
+  currency: { type: String, default: "INR" },
+  lines: { type: [mongoose.Schema.Types.Mixed], default: [] },
+  status: { type: String, enum: ["created", "processing", "paid", "needs_review"], default: "created" },
+  paymentId: { type: String, default: "" },
+  result: { type: mongoose.Schema.Types.Mixed, default: null }
+}, { collection: "razorpayorders", timestamps: true, versionKey: false });
+const RazorpayOrder = mongoose.model("RazorpayOrder", razorpayOrderSchema);
 
-// Holdings recorded before revaluation existed have no investmentValue; they use the amount paid.
 const holdingInvestmentValue = (holding) =>
   Number.isFinite(Number(holding.investmentValue)) && holding.investmentValue !== null
     ? Number(holding.investmentValue)
@@ -203,8 +215,6 @@ const holdingInvestmentValue = (holding) =>
 const escapeRegex = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const projectNameMatch = (name) => ({ projectName: { $regex: `^${escapeRegex(name.trim())}$`, $options: "i" } });
 
-// Applies the admin's pricing change to every investor holding of the project, in proportion.
-// If the initial value rises 20%, each holding's investment value rises 20%. The same applies to current value.
 const revalueProjectHoldings = async (projectName, previous, next) => {
   const investRatio = Number(previous.initialValue) > 0 ? Number(next.initialValue) / Number(previous.initialValue) : null;
   const currentRatio = Number(previous.currentValue) > 0 ? Number(next.currentValue) / Number(previous.currentValue) : null;
@@ -232,6 +242,7 @@ const revalueProjectHoldings = async (projectName, previous, next) => {
   }));
   return holdings.length;
 };
+
 const investorWithdrawalSchema = new mongoose.Schema({
   userId: { type: Number, required: true },
   amount: { type: Number, required: true, min: 0 },
@@ -306,7 +317,8 @@ const investorSupportTicketSchema = new mongoose.Schema({
   subject: { type: String, required: true, trim: true, maxlength: 120 },
   category: { type: String, required: true, trim: true, maxlength: 80 },
   message: { type: String, required: true, trim: true, maxlength: 2000 },
-  status: { type: String, enum: ["Open", "In Progress", "Resolved"], default: "Open" }
+  status: { type: String, enum: ["Open", "In Progress", "Resolved"], default: "Open" },
+  messages: { type: [mongoose.Schema.Types.Mixed], default: [] }
 }, { collection: "investorsupporttickets", timestamps: true, versionKey: false });
 investorSupportTicketSchema.index({ userId: 1, createdAt: -1 });
 const InvestorSupportTicket = mongoose.model("InvestorSupportTicket", investorSupportTicketSchema);
@@ -338,7 +350,7 @@ const saveDashboard = async (dashboard) => {
   const saved = await Dashboard.findOneAndReplace(
     { _id: "primary" },
     { ...dashboard, _id: "primary" },
-    { upsert: true, new: true }
+    { upsert: true, returnDocument: "after" }
   );
   return cleanDashboard(saved);
 };
@@ -510,6 +522,7 @@ const kycFacePhotoDirectory = path.join(uploadsRoot, "private_uploads", "kyc-fac
 const maxImageSize = 5 * 1024 * 1024;
 const maxVideoSize = 50 * 1024 * 1024;
 const maxResumeSize = 5 * 1024 * 1024;
+const maxProjectDocumentSize = 20 * 1024 * 1024;
 
 fs.mkdirSync(uploadDirectory, { recursive: true });
 fs.mkdirSync(resumeUploadDirectory, { recursive: true });
@@ -519,7 +532,11 @@ app.use("/uploads", express.static(uploadDirectory));
 
 const allowedMediaExtensions = {
   photos: new Set([".jpg", ".jpeg", ".png", ".webp"]),
-  videos: new Set([".mp4", ".webm", ".mov"])
+  videos: new Set([".mp4", ".webm", ".mov"]),
+  galleryPhotos: new Set([".jpg", ".jpeg", ".png", ".webp"]),
+  galleryVideos: new Set([".mp4", ".webm", ".mov"]),
+  vaultDocuments: new Set([".pdf", ".doc", ".docx"]),
+  projectDocument: new Set([".pdf", ".doc", ".docx"])
 };
 const homeMediaSlotTypes = {
   heroBackground: "image",
@@ -528,13 +545,7 @@ const homeMediaSlotTypes = {
   ecosystemFarmland: "image",
   ecosystemCommercial: "image",
   ecosystemFutureVentures: "image",
-  ecosystemRealEstateVideo: "video",
-  ecosystemFuelEnergyVideo: "video",
-  ecosystemFarmlandVideo: "video",
-  ecosystemCommercialVideo: "video",
-  ecosystemTechnologyVideo: "video",
-  ecosystemEducationVideo: "video",
-  ecosystemFutureVenturesVideo: "video",
+  ecosystemPreviewVideo: "video",
   storyVideo: "video",
   pressEconomicTimes: "image",
   pressMoneycontrol: "image",
@@ -553,12 +564,32 @@ const upload = multer({
   }),
   limits: { fileSize: maxVideoSize },
   fileFilter: (req, file, callback) => {
-    const allowedExtensions = allowedMediaExtensions[file.fieldname];
     const extension = path.extname(file.originalname).toLowerCase();
+    if (file.fieldname === "projectDocument") {
+      if (![".pdf", ".doc", ".docx"].includes(extension)) return callback(new Error("Upload a PDF, DOC, or DOCX document."));
+      return callback(null, true);
+    }
+    const allowedExtensions = allowedMediaExtensions[file.fieldname];
     if (!allowedExtensions || !allowedExtensions.has(extension)) {
-      const mediaType = file.fieldname === "photos" ? "image" : "video";
+      const mediaType = ["photos", "galleryPhotos"].includes(file.fieldname)
+        ? "image"
+        : ["projectDocument", "vaultDocuments"].includes(file.fieldname) ? "project document" : "video";
       return callback(new Error(`Unsupported ${mediaType} format.`));
     }
+    callback(null, true);
+  }
+});
+
+const supportAttachmentUpload = multer({
+  storage: multer.diskStorage({
+    destination: uploadDirectory,
+    filename: (req, file, callback) => callback(null, `${crypto.randomUUID()}${path.extname(file.originalname).toLowerCase()}`)
+  }),
+  limits: { fileSize: 10 * 1024 * 1024, files: 3 },
+  fileFilter: (req, file, callback) => {
+    const allowed = new Set([".pdf", ".png", ".jpg", ".jpeg", ".webp", ".doc", ".docx", ".xls", ".xlsx", ".txt"]);
+    const ext = path.extname(file.originalname).toLowerCase();
+    if (!allowed.has(ext)) return callback(new Error("Attach PDF, image, Word, Excel, or text files only."));
     callback(null, true);
   }
 });
@@ -617,7 +648,7 @@ const facePhotoUpload = multer({
 
 const employeeCreateUpload = multer({
   storage: multer.diskStorage({
-    destination: (req, file, callback) => callback(null, ["employeeImage", "profilePicture"].includes(file.fieldname) ? uploadDirectory : employeeDocumentUploadDirectory),
+    destination: (req, file, callback) => callback(null, file.fieldname === "profilePicture" ? uploadDirectory : employeeDocumentUploadDirectory),
     filename: (req, file, callback) => {
       callback(null, `${crypto.randomUUID()}${path.extname(file.originalname).toLowerCase()}`);
     }
@@ -625,7 +656,7 @@ const employeeCreateUpload = multer({
   limits: { fileSize: maxImageSize },
   fileFilter: (req, file, callback) => {
     const extension = path.extname(file.originalname).toLowerCase();
-    const allowedFields = new Set(["employeeImage", "profilePicture", "aadhaarFrontImage", "aadhaarBackImage", "panImage", "blankChequeImage"]);
+    const allowedFields = new Set(["profilePicture", "aadhaarFrontImage", "aadhaarBackImage", "panImage", "blankChequeImage"]);
     if (!allowedFields.has(file.fieldname) || !allowedMediaExtensions.photos.has(extension) || !file.mimetype.startsWith("image/")) {
       return callback(new Error("Upload employee documents as JPG, PNG, or WEBP images."));
     }
@@ -643,18 +674,90 @@ const removeUploadedFiles = (files = {}) => {
   });
 };
 
+const applyGalleryMediaUploads = (configuration, photoFiles, videoFiles, photoIndicesValue, videoIndicesValue) => {
+  if (photoFiles.length === 0 && videoFiles.length === 0) return configuration;
+  if (!configuration || !Array.isArray(configuration.mediaGallery)) {
+    throw new Error("Add media gallery rows before uploading media files.");
+  }
+
+  const mediaGallery = configuration.mediaGallery.map((item) => ({ ...item }));
+  const applyFiles = (files, indicesValue, expectedType, message) => {
+    let indices;
+    try {
+      indices = JSON.parse(indicesValue || "[]");
+    } catch {
+      throw new Error(message);
+    }
+
+    if (!Array.isArray(indices) || indices.length !== files.length ||
+      new Set(indices).size !== indices.length ||
+      !indices.every((index) => Number.isInteger(index) && index >= 0 &&
+        index < mediaGallery.length && mediaGallery[index]?.type === expectedType)) {
+      throw new Error(message);
+    }
+
+    indices.forEach((index, fileIndex) => {
+      mediaGallery[index] = { ...mediaGallery[index], url: `/uploads/${files[fileIndex].filename}` };
+    });
+  };
+
+  applyFiles(photoFiles, photoIndicesValue, "Image", "Select a valid image for each media gallery row.");
+  applyFiles(videoFiles, videoIndicesValue, "Video", "Select a valid video for each media gallery row.");
+  return { ...configuration, mediaGallery };
+};
+
+const applyVaultDocumentUploads = (configuration, files, indicesValue) => {
+  if (files.length === 0) return configuration;
+  if (!configuration || !Array.isArray(configuration.documentsVault)) {
+    throw new Error("Add document vault rows before uploading document files.");
+  }
+
+  let indices;
+  try {
+    indices = JSON.parse(indicesValue || "[]");
+  } catch {
+    throw new Error("Select a valid document for each document vault row.");
+  }
+  const documentsVault = configuration.documentsVault.map((item) => ({ ...item }));
+  if (!Array.isArray(indices) || indices.length !== files.length ||
+    new Set(indices).size !== indices.length ||
+    !indices.every((index) => Number.isInteger(index) && index >= 0 &&
+      index < documentsVault.length && documentsVault[index]?.type === "PDF / Document")) {
+    throw new Error("Select a valid document for each document vault row.");
+  }
+
+  indices.forEach((index, fileIndex) => {
+    documentsVault[index] = { ...documentsVault[index], url: `/uploads/${files[fileIndex].filename}` };
+  });
+  return { ...configuration, documentsVault };
+};
+
 const parseProjectUpload = (req, res, next) => {
   upload.fields([
     { name: "photos" },
-    { name: "videos" }
+    { name: "videos" },
+    { name: "galleryPhotos" },
+    { name: "galleryVideos" },
+    { name: "vaultDocuments" },
+    { name: "projectDocument", maxCount: 1 }
   ])(req, res, (error) => {
-    if (!error) return next();
+    if (!error) {
+      const projectDocuments = req.files?.projectDocument || [];
+      const vaultDocuments = req.files?.vaultDocuments || [];
+      if ([...projectDocuments, ...vaultDocuments].some((file) => file.size > maxProjectDocumentSize)) {
+        removeUploadedFiles(req.files);
+        return res.status(400).json({ message: "Project document size must be less than 20 MB." });
+      }
+      return next();
+    }
 
     removeUploadedFiles(req.files);
     const message = error.code === "LIMIT_FILE_SIZE"
-      ? error.field === "photos"
+      ? ["photos", "galleryPhotos"].includes(error.field)
         ? "Image size must be less than 5 MB."
-        : "Video size must be less than 50 MB."
+        : ["projectDocument", "vaultDocuments"].includes(error.field)
+          ? "Project document size must be less than 20 MB."
+          : "Video size must be less than 50 MB."
       : error.message || "Unable to upload project media.";
     return res.status(400).json({ message });
   });
@@ -775,6 +878,33 @@ app.get("/api/dashboard", async (req, res) => {
   }
 });
 
+// Investment transactions for the admin and manager dashboards (staff only).
+app.get("/api/admin/recent-transactions", requireStaff("admin", "manager"), async (req, res) => {
+  try {
+    const [entries, data] = await Promise.all([
+      InvestorLedgerEntry.find({ type: "Investment" }).sort({ createdAt: -1 }).limit(50).lean(),
+      readDashboard()
+    ]);
+    const names = new Map((data?.users || []).map((user) => [
+      Number(user.id),
+      user.fullName || [user.firstName, user.lastName].filter(Boolean).join(" ")
+    ]));
+    return res.json({
+      transactions: entries.map((entry) => ({
+        id: String(entry._id),
+        investor: names.get(Number(entry.userId)) || `Investor #${entry.userId}`,
+        project: entry.projectName,
+        amount: Number(entry.amount) || 0,
+        status: entry.status,
+        date: entry.createdAt
+      }))
+    });
+  } catch (error) {
+    console.error("Unable to load recent transactions:", error);
+    return res.status(500).json({ message: "Unable to load transactions." });
+  }
+});
+
 app.get("/api/projects", async (req, res) => {
   try {
     const data = await readDashboard();
@@ -795,219 +925,6 @@ app.get("/api/home-media", async (req, res) => {
   }
 });
 
-// ---------- Homepage statistics (automatic or manual) ----------
-// Each card shows a base value. When automation is on, the shown value moves with its live source:
-//   shown = base + (live source now - live source when automation was switched on)
-// Switching automation off freezes the shown value as the new base.
-const SITE_STAT_DEFINITIONS = {
-  years: {
-    label: "Years of Excellence", prefix: "", suffix: "+", defaultValue: 1, decimals: 0,
-    source: "Adds one year on each new calendar year from the founding year."
-  },
-  assets: {
-    label: "Assets Managed", prefix: "₹", suffix: "Cr+", defaultValue: 17.85, decimals: 2,
-    source: "Total current valuation of all listed projects, in crore rupees."
-  },
-  investors: {
-    label: "Satisfied Investors", prefix: "", suffix: "+", defaultValue: 13, decimals: 0,
-    source: "Number of investor accounts that have been approved."
-  },
-  projects: {
-    label: "Active Projects", prefix: "", suffix: "+", defaultValue: 13, decimals: 0,
-    source: "Number of projects with an Active status."
-  }
-};
-const SITE_STAT_KEYS = Object.keys(SITE_STAT_DEFINITIONS);
-const DEFAULT_FOUNDING_YEAR = 2026;
-
-const defaultSiteStat = (key) => ({
-  value: SITE_STAT_DEFINITIONS[key].defaultValue,
-  automation: false,
-  sourceAtEnable: 0,
-  foundingYear: key === "years" ? DEFAULT_FOUNDING_YEAR : undefined,
-  updatedAt: null
-});
-
-const readSiteStats = (data) => {
-  const stored = data?.siteStats || {};
-  return Object.fromEntries(SITE_STAT_KEYS.map((key) => [key, { ...defaultSiteStat(key), ...(stored[key] || {}) }]));
-};
-
-const liveSiteStatSources = (data, stats) => {
-  const projects = Array.isArray(data?.projects) ? data.projects : [];
-  const users = Array.isArray(data?.users) ? data.users : [];
-  const totalValuationCr = projects.reduce((sum, project) => sum + (Number(project.currentValue) || 0), 0) / 1e7;
-  const foundingYear = Number(stats?.years?.foundingYear) || DEFAULT_FOUNDING_YEAR;
-  const currentYear = new Date().getFullYear();
-  // 0 in the founding year so base of 1 shows "1+"; becomes 1 next year → "2+", etc.
-  return {
-    years: Math.max(0, currentYear - foundingYear),
-    assets: Math.round(totalValuationCr * 100) / 100,
-    investors: users.filter((user) => user.approvalStatus === "Approved").length,
-    projects: projects.filter((project) => /^active$/i.test(String(project.status || "").trim())).length
-  };
-};
-
-const computeSiteStat = (key, stat, live) => {
-  const definition = SITE_STAT_DEFINITIONS[key];
-  const factor = 10 ** definition.decimals;
-  const raw = stat.automation ? Number(stat.value) + (live - Number(stat.sourceAtEnable || 0)) : Number(stat.value);
-  const value = Math.max(0, Math.round(raw * factor) / factor);
-  return {
-    key,
-    label: definition.label,
-    value,
-    display: `${definition.prefix}${value}${definition.suffix}`,
-    automation: Boolean(stat.automation),
-    baseValue: Number(stat.value),
-    liveSource: live,
-    source: definition.source,
-    updatedAt: stat.updatedAt || null,
-    foundingYear: key === "years" ? (Number(stat.foundingYear) || DEFAULT_FOUNDING_YEAR) : undefined
-  };
-};
-
-// Turns automation on or off for one card and returns the updated card.
-const applyAutomation = (key, stat, on, now, nextStats, data) => {
-  if (on && !stat.automation) {
-    stat.automation = true;
-    // Keep foundingYear stable; only reset sourceAtEnable so live deltas apply from this point.
-    if (key === "years" && !stat.foundingYear) stat.foundingYear = DEFAULT_FOUNDING_YEAR;
-    stat.sourceAtEnable = liveSiteStatSources(data, { ...nextStats, [key]: stat })[key];
-  } else if (!on && stat.automation) {
-    const shown = computeSiteStat(key, stat, liveSiteStatSources(data, nextStats)[key]).value;
-    stat.value = shown;
-    stat.automation = false;
-    stat.sourceAtEnable = 0;
-  }
-  return stat;
-};
-
-app.get("/api/site-stats", async (req, res) => {
-  try {
-    const data = await readDashboard();
-    const stats = readSiteStats(data);
-    const live = liveSiteStatSources(data, stats);
-    const result = Object.fromEntries(SITE_STAT_KEYS.map((key) => {
-      const card = computeSiteStat(key, stats[key], live[key]);
-      return [key, { label: card.label, value: card.value, display: card.display }];
-    }));
-    return res.json({ stats: result });
-  } catch (error) {
-    console.error(error);
-    return res.status(500).json({ message: "Unable to load website statistics." });
-  }
-});
-
-app.get("/api/admin/site-stats", requireStaff("admin"), async (req, res) => {
-  try {
-    const data = await readDashboard();
-    const stats = readSiteStats(data);
-    const live = liveSiteStatSources(data, stats);
-    const cards = Object.fromEntries(SITE_STAT_KEYS.map((key) => [key, computeSiteStat(key, stats[key], live[key])]));
-    const onCount = SITE_STAT_KEYS.filter((key) => stats[key].automation).length;
-    return res.json({ stats: cards, automation: { onCount, total: SITE_STAT_KEYS.length } });
-  } catch (error) {
-    console.error(error);
-    return res.status(500).json({ message: "Unable to load website statistics." });
-  }
-});
-
-app.patch("/api/admin/site-stats-automation", requireStaff("admin"), async (req, res) => {
-  if (typeof req.body?.automation !== "boolean") {
-    return res.status(400).json({ message: "Choose automation on or off." });
-  }
-  try {
-    const data = await readDashboard();
-    const stats = readSiteStats(data);
-    const now = new Date().toISOString();
-    const nextStats = { ...stats };
-    for (const key of SITE_STAT_KEYS) {
-      nextStats[key] = applyAutomation(key, { ...stats[key] }, req.body.automation, now, nextStats, data);
-      nextStats[key].updatedAt = now;
-    }
-    data.siteStats = nextStats;
-    await saveDashboard(data);
-    return res.json({ ok: true });
-  } catch (error) {
-    console.error(error);
-    return res.status(500).json({ message: "Unable to update automation." });
-  }
-});
-
-app.patch("/api/admin/site-stats/:key", requireStaff("admin"), async (req, res) => {
-  const key = req.params.key;
-  if (!SITE_STAT_DEFINITIONS[key]) return res.status(404).json({ message: "Unknown statistic." });
-  const hasValue = req.body?.value !== undefined;
-  const hasAutomation = req.body?.automation !== undefined;
-  const hasFoundingYear = req.body?.foundingYear !== undefined;
-  if (!hasValue && !hasAutomation && !hasFoundingYear) return res.status(400).json({ message: "Nothing to update." });
-  if (hasAutomation && typeof req.body.automation !== "boolean") return res.status(400).json({ message: "Choose automation on or off." });
-
-  let nextValue = null;
-  if (hasValue) {
-    const number = Number(req.body.value);
-    if (!Number.isFinite(number) || number < 0 || number > 100000000) {
-      return res.status(400).json({ message: "Enter a valid number." });
-    }
-    const factor = 10 ** SITE_STAT_DEFINITIONS[key].decimals;
-    nextValue = Math.round(number * factor) / factor;
-  }
-
-  let nextFoundingYear = null;
-  if (hasFoundingYear) {
-    if (key !== "years") return res.status(400).json({ message: "Founding year only applies to Years of Excellence." });
-    const year = Number(req.body.foundingYear);
-    const currentYear = new Date().getFullYear();
-    if (!Number.isFinite(year) || year < 1990 || year > currentYear) {
-      return res.status(400).json({ message: `Enter a valid founding year (1990–${currentYear}).` });
-    }
-    nextFoundingYear = Math.trunc(year);
-  }
-
-  try {
-    const data = await readDashboard();
-    const stats = readSiteStats(data);
-    const now = new Date().toISOString();
-    const nextStats = { ...stats };
-    let stat = { ...stats[key] };
-
-    if (hasAutomation) {
-      stat = applyAutomation(key, stat, req.body.automation, now, nextStats, data);
-    }
-    if (nextValue !== null) {
-      stat.value = nextValue;
-      if (stat.automation) {
-        nextStats[key] = stat;
-        stat.sourceAtEnable = liveSiteStatSources(data, nextStats)[key];
-      }
-    }
-    if (nextFoundingYear !== null) {
-      // Founding year is independent of automation on/off; does not reset when toggled.
-      stat.foundingYear = nextFoundingYear;
-      if (stat.automation) {
-        // Re-baseline source so the displayed value stays continuous after founding year change.
-        nextStats[key] = stat;
-        const liveAfter = liveSiteStatSources(data, nextStats)[key];
-        // Keep shown value stable by adjusting sourceAtEnable relative to current base.
-        // shown = value + (live - sourceAtEnable)  =>  sourceAtEnable = live - (shown - value)
-        // Here we keep base (value) as-is and reset source to current live so delta starts at 0.
-        stat.sourceAtEnable = liveAfter;
-      }
-    }
-    stat.updatedAt = now;
-    nextStats[key] = stat;
-    data.siteStats = nextStats;
-    await saveDashboard(data);
-
-    const live = liveSiteStatSources(data, nextStats);
-    return res.json({ stat: computeSiteStat(key, stat, live[key]) });
-  } catch (error) {
-    console.error(error);
-    return res.status(500).json({ message: "Unable to update website statistics." });
-  }
-});
-
 app.put("/api/admin/home-media/:slot", requireStaff("admin"), parseHomeMediaUpload, async (req, res) => {
   try {
     const file = req.homeMediaFile;
@@ -1023,7 +940,7 @@ app.put("/api/admin/home-media/:slot", requireStaff("admin"), parseHomeMediaUplo
           }
         }
       },
-      { upsert: true, new: true, setDefaultsOnInsert: true }
+      { upsert: true, returnDocument: "after", setDefaultsOnInsert: true }
     );
     return res.json({ homeMedia: cleanDashboard(saved)?.homeMedia || {} });
   } catch (error) {
@@ -1042,7 +959,7 @@ app.delete("/api/admin/home-media/:slot", requireStaff("admin"), async (req, res
     const saved = await Dashboard.findOneAndUpdate(
       { _id: "primary" },
       { $unset: { [`homeMedia.${req.params.slot}`]: "" } },
-      { new: true }
+      { returnDocument: "after" }
     );
     return res.json({ homeMedia: cleanDashboard(saved)?.homeMedia || {} });
   } catch (error) {
@@ -1375,7 +1292,7 @@ const updateEmployeeRecord = async (req, res) => {
     const employee = await Employee.findOneAndUpdate(
       { id: Number(req.params.id) },
       { $set: normalizedUpdates },
-      { new: true, runValidators: true }
+      { returnDocument: "after", runValidators: true }
     ).lean();
     if (!employee) return res.status(404).json({ message: "Employee not found." });
     return res.json(employeeResponse(employee));
@@ -1401,7 +1318,7 @@ app.post("/api/employees/:id/profile-picture", (req, res) => {
       const employee = await Employee.findOneAndUpdate(
         { id: Number(req.params.id) },
         { profilePicture: `/uploads/${req.file.filename}` },
-        { new: true }
+        { returnDocument: "after" }
       ).select("id profilePicture").lean();
       if (!employee) {
         fs.unlinkSync(req.file.path);
@@ -1425,7 +1342,6 @@ const createEmployeeRecord = async (req, res) => {
     aadhaarNumber, panNumber
   } = req.body || {};
   const getDocument = (field) => req.files?.[field]?.[0];
-  const employeeImageFile = getDocument("employeeImage");
   const profilePictureFile = getDocument("profilePicture");
   const aadhaarFrontDocument = getDocument("aadhaarFrontImage");
   const aadhaarBackDocument = getDocument("aadhaarBackImage");
@@ -1476,7 +1392,6 @@ const createEmployeeRecord = async (req, res) => {
       accountNumber: accountNumber.trim(),
       ifscCode: ifscCode.trim().toUpperCase(),
       bankBranch: bankBranch.trim(),
-      employeeImage: employeeImageFile ? `/uploads/${employeeImageFile.filename}` : "",
       profilePicture: profilePictureFile ? `/uploads/${profilePictureFile.filename}` : "",
       status: "Active"
     };
@@ -1492,7 +1407,6 @@ const createEmployeeRecord = async (req, res) => {
 
 app.post("/api/employees", (req, res) => {
   employeeCreateUpload.fields([
-      { name: "employeeImage", maxCount: 1 },
       { name: "profilePicture", maxCount: 1 },
       { name: "aadhaarFrontImage", maxCount: 1 },
       { name: "aadhaarBackImage", maxCount: 1 },
@@ -1755,6 +1669,146 @@ app.get("/api/users", async (req, res) => {
   }
 });
 
+app.patch("/api/admin/users/:id", requireStaff("admin", "manager"), async (req, res) => {
+  const userId = Number(req.params.id);
+  const body = req.body || {};
+  const stringFields = [
+    "firstName", "lastName", "relativeRelation", "relativeName", "email", "mobileNumber",
+    "dateOfBirth", "gender", "address", "address1", "city", "state", "country", "pincode"
+  ];
+  const nestedStringFields = [
+    [body.kycDetails, ["pancardnumber", "aadhaarnumber"]],
+    [body.nomineeDetails, ["UserName", "UserNumber", "Relationship"]],
+    [body.bankDetails, ["accountholdername", "bankname", "accountnumber", "ifsccode", "upiid", "cancelledcheque"]]
+  ];
+  if (!Number.isInteger(userId) || userId < 1 ||
+    stringFields.some((field) => typeof body[field] !== "string") ||
+    nestedStringFields.some(([section, fields]) =>
+      !section || fields.some((field) => typeof section[field] !== "string")
+    )) {
+    return res.status(400).json({ message: "Complete the user details with valid text values." });
+  }
+
+  const email = body.email.trim().toLowerCase();
+  const firstName = body.firstName.trim();
+  const lastName = body.lastName.trim();
+  const mobileNumber = body.mobileNumber.trim();
+  const dateOfBirth = body.dateOfBirth.trim();
+  const gender = body.gender.trim();
+  const relativeRelation = body.relativeRelation.trim();
+  const pincode = body.pincode.trim();
+  const panNumber = body.kycDetails.pancardnumber.trim().toUpperCase();
+  const aadhaarNumber = body.kycDetails.aadhaarnumber.replace(/\s/g, "");
+  const ifscCode = body.bankDetails.ifsccode.trim().toUpperCase();
+  const maxLengthChecks = [
+    [body.relativeRelation, 20], [body.relativeName, 120], [mobileNumber, 24],
+    [body.address, 250], [body.address1, 250], [body.city, 100], [body.state, 100],
+    [body.country, 100], [pincode, 12], [panNumber, 10], [aadhaarNumber, 12],
+    [body.nomineeDetails.UserName, 120], [body.nomineeDetails.UserNumber, 24],
+    [body.nomineeDetails.Relationship, 80], [body.bankDetails.accountholdername, 120],
+    [body.bankDetails.bankname, 120], [body.bankDetails.accountnumber, 34],
+    [ifscCode, 11], [body.bankDetails.upiid, 100], [body.bankDetails.cancelledcheque, 2048]
+  ];
+  const validDate = !dateOfBirth || (
+    /^\d{4}-\d{2}-\d{2}$/.test(dateOfBirth) &&
+    !Number.isNaN(new Date(`${dateOfBirth}T00:00:00.000Z`).getTime()) &&
+    new Date(`${dateOfBirth}T00:00:00.000Z`).toISOString().slice(0, 10) === dateOfBirth
+  );
+  if (!firstName || firstName.length > 100 || !lastName || lastName.length > 100 ||
+    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 ||
+    !/^[0-9+() .-]{7,24}$/.test(mobileNumber) ||
+    !validDate || gender.length > 30 ||
+    maxLengthChecks.some(([value, maxLength]) => value.length > maxLength) ||
+    (pincode && !/^\d{6}$/.test(pincode)) ||
+    (panNumber && !/^[A-Z]{5}\d{4}[A-Z]$/.test(panNumber)) ||
+    (aadhaarNumber && !/^\d{12}$/.test(aadhaarNumber)) ||
+    (ifscCode && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifscCode))) {
+    return res.status(400).json({ message: "Enter valid email, contact, address, PAN, Aadhaar, and bank details." });
+  }
+
+  try {
+    const data = await readDashboard();
+    const user = (data?.users || []).find((item) => Number(item.id) === userId);
+    if (!user) return res.status(404).json({ message: "User not found." });
+
+    const emailInUse = (data.users || []).some((item) =>
+      Number(item.id) !== userId && String(item.email || "").trim().toLowerCase() === email
+    ) || await UserCredential.exists({ email, userId: { $ne: userId } });
+    if (emailInUse) return res.status(409).json({ message: "This email is already used by another account." });
+
+    const [credential, kycApproval] = await Promise.all([
+      UserCredential.findOne({ userId }).lean(),
+      KycApproval.findOne({ userId }).lean()
+    ]);
+    const emailChanged = String(user.email || "").trim().toLowerCase() !== email;
+    const kycChanged = String(user.kycDetails?.pancardnumber || user.kycDetails?.panNumber || "").trim().toUpperCase() !== panNumber ||
+      String(user.kycDetails?.aadhaarnumber || user.kycDetails?.aadhaarNumber || "").replace(/\s/g, "") !== aadhaarNumber;
+
+    Object.assign(user, {
+      firstName,
+      lastName,
+      fullName: `${firstName} ${lastName}`,
+      relativeRelation,
+      relativeName: body.relativeName.trim(),
+      email,
+      mobileNumber,
+      dateOfBirth,
+      gender,
+      address: body.address.trim(),
+      address1: body.address1.trim(),
+      city: body.city.trim(),
+      state: body.state.trim(),
+      country: body.country.trim(),
+      pincode,
+      kycDetails: {
+        ...(user.kycDetails || {}),
+        pancardnumber: panNumber,
+        aadhaarnumber: aadhaarNumber
+      },
+      nomineeDetails: {
+        ...(user.nomineeDetails || {}),
+        UserName: body.nomineeDetails.UserName.trim(),
+        UserNumber: body.nomineeDetails.UserNumber.trim(),
+        Relationship: body.nomineeDetails.Relationship.trim()
+      },
+      bankDetails: {
+        ...(user.bankDetails || {}),
+        accountholdername: body.bankDetails.accountholdername.trim(),
+        bankname: body.bankDetails.bankname.trim(),
+        accountnumber: body.bankDetails.accountnumber.trim(),
+        ifsccode: ifscCode,
+        upiid: body.bankDetails.upiid.trim(),
+        cancelledcheque: body.bankDetails.cancelledcheque.trim()
+      }
+    });
+
+    if (kycChanged) {
+      user.kycStatus = "Pending for Approval";
+      user.kycApproval = null;
+    }
+
+    await saveDashboard(data);
+    if (emailChanged && credential) {
+      await UserCredential.updateOne({ userId }, { $set: { email } });
+    }
+    if (kycApproval && (emailChanged || kycChanged)) {
+      await KycApproval.updateOne(
+        { userId },
+        {
+          $set: {
+            email,
+            ...(kycChanged ? { status: "Pending for Approval", approvalDetails: null } : {})
+          }
+        }
+      );
+    }
+    return res.json({ user });
+  } catch (error) {
+    console.error("Unable to update investor details:", error);
+    return res.status(500).json({ message: "Unable to update investor details." });
+  }
+});
+
 const createInvestorId = (users) => {
   const currentMax = users.reduce((max, user) => {
     const match = /^BHOOM(\d+)$/i.exec(user.investorId || "");
@@ -1964,30 +2018,49 @@ app.post("/api/auth/otp/verify", async (req, res) => {
 
 
 app.post("/api/auth/login", async (req, res) => {
-  const submittedEmail = req.body?.email ?? req.body?.username;
-  const username = typeof submittedEmail === "string" ? submittedEmail.trim().toLowerCase() : "";
+  const submittedIdentifier = req.body?.identifier ?? req.body?.email ?? req.body?.username;
+  const identifier = typeof submittedIdentifier === "string" ? submittedIdentifier.trim() : "";
   const password = typeof req.body?.password === "string" ? req.body.password : "";
-  if (!username || !password) {
-    return res.status(400).json({ message: "Enter your registered email and password." });
+  if (!identifier || !password) {
+    return res.status(400).json({ message: "Enter your registered email or mobile number and password." });
   }
 
   try {
-    const credential = await UserCredential.findOne({ email: username }).lean();
-    if (!credential) return res.status(401).json({ message: "Invalid username or password." });
+    let data = null;
+    let credentialEmail = identifier.toLowerCase();
+    if (!identifier.includes("@")) {
+      const formattedMobile = identifier.replace(/[\s()+.-]/g, "");
+      if (!/^\d{7,15}$/.test(formattedMobile)) {
+        return res.status(401).json({ message: "Invalid email or mobile number, or password." });
+      }
+
+      const mobileNumber = normalizeMobile(formattedMobile);
+      data = await readDashboard();
+      const matchingUsers = (data.users || []).filter((item) =>
+        normalizeMobile(String(item.mobileNumber || "")) === mobileNumber
+      );
+      if (matchingUsers.length !== 1 || typeof matchingUsers[0].email !== "string") {
+        return res.status(401).json({ message: "Invalid email or mobile number, or password." });
+      }
+      credentialEmail = matchingUsers[0].email.trim().toLowerCase();
+    }
+
+    const credential = await UserCredential.findOne({ email: credentialEmail }).lean();
+    if (!credential) return res.status(401).json({ message: "Invalid email or mobile number, or password." });
 
     const [algorithm, salt, storedHash] = credential.passwordHash.split("$");
     if (algorithm !== "scrypt" || !salt || !storedHash) {
-      return res.status(401).json({ message: "Invalid username or password." });
+      return res.status(401).json({ message: "Invalid email or mobile number, or password." });
     }
     const actualHash = crypto.scryptSync(password, salt, 64);
     const expectedHash = Buffer.from(storedHash, "hex");
     if (actualHash.length !== expectedHash.length || !crypto.timingSafeEqual(actualHash, expectedHash)) {
-      return res.status(401).json({ message: "Invalid username or password." });
+      return res.status(401).json({ message: "Invalid email or mobile number, or password." });
     }
 
-    const data = await readDashboard();
+    if (!data) data = await readDashboard();
     const user = (data.users || []).find((item) => Number(item.id) === Number(credential.userId));
-    if (!user) return res.status(401).json({ message: "Invalid username or password." });
+    if (!user) return res.status(401).json({ message: "Invalid email or mobile number, or password." });
 
     const approvalStatus = user.approvalStatus || "Pending for Approval";
     if (approvalStatus === "Pending for Approval") {
@@ -2024,6 +2097,7 @@ app.post("/api/auth/login", async (req, res) => {
         pincode: user.pincode,
         country: user.country,
         nomineeDetails: user.nomineeDetails,
+        profilePicture: user.profilePicture || "",
         createdAt: user.createdAt,
         kycStatus: user.kycStatus || "Not Submitted"
       }
@@ -2058,34 +2132,20 @@ const getInvestorWalletSummary = (entries) => ({
 
 app.get("/api/investor/investments", requireInvestor, async (req, res) => {
   try {
-    const stored = await InvestorHolding.find({ userId: req.investor.userId })
+    const holdings = await InvestorHolding.find({ userId: req.investor.userId })
       .sort({ purchasedAt: -1, createdAt: -1 })
       .lean();
-    const holdings = stored.map(({ userId, ...holding }) => {
-      const investmentValue = holdingInvestmentValue(holding);
-      const currentValue = Number(holding.currentValue || 0);
-      const appreciation = currentValue - investmentValue;
-      return {
-        ...holding,
-        investmentValue,
-        appreciation,
-        appreciationPercent: investmentValue > 0 ? (appreciation / investmentValue) * 100 : 0
-      };
-    });
-    const totalInvested = holdings.reduce((total, holding) => total + holding.investmentValue, 0);
+    const totalInvested = holdings.reduce((total, holding) => total + Number(holding.investedAmount || 0), 0);
     const currentPortfolioValue = holdings.reduce((total, holding) => total + Number(holding.currentValue || 0), 0);
-    const appreciationProfit = currentPortfolioValue - totalInvested;
     return res.json({
       summary: {
         totalInvested,
-        originalInvested: stored.reduce((total, holding) => total + Number(holding.investedAmount || 0), 0),
         totalUnits: holdings.reduce((total, holding) => total + Number(holding.units || 0), 0),
         currentPortfolioValue,
-        appreciationProfit,
-        appreciationPercent: totalInvested > 0 ? (appreciationProfit / totalInvested) * 100 : 0,
+        appreciationProfit: currentPortfolioValue - totalInvested,
         holdingsCount: holdings.length
       },
-      holdings
+      holdings: holdings.map(({ userId, ...holding }) => holding)
     });
   } catch (error) {
     console.error("Unable to load investor holdings:", error);
@@ -2140,7 +2200,7 @@ app.get("/api/admin/investors/:userId/holdings", requireStaff("admin", "manager"
   }
 });
 
-app.post("/api/admin/investors/:userId/process-payment", requireStaff("admin", "manager"), async (req, res) => {
+app.post("/api/admin/investors/:userId/process-payment", requireStaff("admin", "manager", "employee"), async (req, res) => {
   try {
     const userId = Number(req.params.userId);
     const body = req.body || {};
@@ -2175,7 +2235,9 @@ app.post("/api/admin/investors/:userId/process-payment", requireStaff("admin", "
 
     const totalUnits = Number(project.totalUnits);
     const soldUnits = Number(project.soldUnits || 0);
-    const pricePerUnit = totalUnits > 0 ? Number(project.currentValue) / totalUnits : NaN;
+    const pricePerUnit = Number(project.pricePerUnit) > 0
+      ? Number(project.pricePerUnit)
+      : totalUnits > 0 ? Number(project.currentValue) / totalUnits : NaN;
     const expectedAmount = Math.round(pricePerUnit * units);
     if (!Number.isFinite(pricePerUnit) || pricePerUnit <= 0 ||
       units > totalUnits - soldUnits || Math.abs(expectedAmount - investedAmount) > 1) {
@@ -2192,7 +2254,6 @@ app.post("/api/admin/investors/:userId/process-payment", requireStaff("admin", "
       purchasedAt,
       units,
       investedAmount,
-      investmentValue: investedAmount,
       currentValue,
       status: "Active"
     });
@@ -2207,6 +2268,7 @@ app.post("/api/admin/investors/:userId/process-payment", requireStaff("admin", "
     });
 
     project.soldUnits = soldUnits + units;
+    project.availableUnits = Math.max(0, totalUnits - project.soldUnits);
     await saveDashboard(data);
     return res.status(201).json({
       success: true,
@@ -2229,6 +2291,256 @@ app.post("/api/admin/investors/:userId/process-payment", requireStaff("admin", "
   } catch (error) {
     console.error("Unable to record staff-verified investor payment:", error);
     return res.status(500).json({ message: "Unable to record investor payment." });
+  }
+});
+
+const SQ_METERS_PER_UNIT = { "Sq. Ft.": 0.09290304, "Sq. Yards": 0.83612736, "Sq. Meters": 1, Acres: 4046.8564224 };
+
+// Mirrors the public project page: a listed price per sq yd, or one derived from the unit price. Indicative guesses are never charged.
+const getConfirmedPricePerSqYd = (project) => {
+  const listed = Number(project.pricePerSqYd);
+  if (listed > 0) return listed;
+  const totalUnits = Number(project.totalUnits);
+  const perUnit = Number(project.pricePerUnit) > 0
+    ? Number(project.pricePerUnit)
+    : (totalUnits > 0 ? Number(project.currentValue) / totalUnits : NaN);
+  const factor = SQ_METERS_PER_UNIT[project.landAreaUnit];
+  const totalArea = Number(project.totalLandArea);
+  if (!(perUnit > 0) || !factor || !(totalArea > 0) || !(totalUnits > 0)) return null;
+  const totalSqYards = (totalArea * factor) / SQ_METERS_PER_UNIT["Sq. Yards"];
+  const derived = Math.round(perUnit / (totalSqYards / totalUnits));
+  return derived >= 1000 && derived <= 200000 ? derived : null;
+};
+
+// Records holdings and ledger entries for a paid order exactly once. Used by the checkout verify call and the webhook.
+const fulfilRazorpayOrder = async (orderId, paymentId) => {
+  const claimed = await RazorpayOrder.findOneAndUpdate(
+    { orderId, status: "created" },
+    { status: "processing", paymentId },
+    { new: true }
+  );
+  if (!claimed) {
+    const latest = await RazorpayOrder.findOne({ orderId }).lean();
+    if (latest?.status === "paid" && latest.result) return { result: latest.result };
+    return { busy: true };
+  }
+  try {
+    const data = await readDashboard();
+    const purchasedAt = new Date();
+    const items = [];
+    for (const [index, line] of claimed.lines.entries()) {
+      const project = (data.projects || []).find((item) => String(item.id ?? item._id) === String(line.projectId));
+      const holding = await InvestorHolding.create({
+        userId: claimed.userId,
+        projectName: line.projectName,
+        location: line.location,
+        unit: line.unit,
+        purchasedAt,
+        units: line.units,
+        investedAmount: line.amount,
+        currentValue: line.amount,
+        status: "Active"
+      });
+      await InvestorLedgerEntry.create({
+        userId: claimed.userId,
+        type: "Investment",
+        description: `Razorpay payment for ${line.projectName}`.slice(0, 200),
+        projectName: line.projectName,
+        amount: line.amount,
+        status: "Completed",
+        reference: `${paymentId}${claimed.lines.length > 1 ? `-${index + 1}` : ""}`
+      });
+      if (project) project.soldUnits = Number(project.soldUnits || 0) + line.units;
+      items.push({ projectName: line.projectName, units: line.units, amount: line.amount, unit: line.unit, holdingId: holding._id });
+    }
+    await saveDashboard(data);
+    const result = {
+      success: true,
+      message: "Payment received and your investment has been recorded.",
+      payment: { reference: paymentId, orderId, amount: claimed.amount / 100, method: "Razorpay", status: "Completed", settledAt: purchasedAt.toISOString() },
+      items
+    };
+    await RazorpayOrder.updateOne({ _id: claimed._id }, { status: "paid", result });
+    return { result };
+  } catch (error) {
+    await RazorpayOrder.updateOne({ _id: claimed._id }, { status: "needs_review" }).catch(() => {});
+    throw error;
+  }
+};
+
+const timingSafeHexEqual = (given, expected) => {
+  const a = Buffer.from(String(given), "utf8");
+  const b = Buffer.from(String(expected), "utf8");
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+};
+
+app.get("/api/investor/payment/config", requireInvestor, (req, res) => {
+  res.json({ razorpayEnabled, keyId: razorpayEnabled ? RAZORPAY_KEY_ID : "" });
+});
+
+app.post("/api/investor/razorpay/order", requireInvestor, async (req, res) => {
+  if (!razorpayEnabled) return res.status(503).json({ message: "Online payments are not configured yet." });
+  try {
+    const rawLines = Array.isArray(req.body?.lines) ? req.body.lines : [];
+    if (!rawLines.length || rawLines.length > 20) {
+      return res.status(400).json({ message: "Add between 1 and 20 properties to pay for." });
+    }
+    if (!["Approved", "Accept"].includes(req.investor.user.kycStatus)) {
+      return res.status(403).json({ message: "Investor KYC must be approved before making a payment." });
+    }
+
+    const data = await readDashboard();
+    const lines = [];
+    const reservedUnits = new Map();
+    for (const raw of rawLines) {
+      const project = (data.projects || []).find((item) => String(item.id ?? item._id) === String(raw?.projectId));
+      if (!project) return res.status(404).json({ message: "A project in your cart was not found." });
+      const totalUnits = Number(project.totalUnits);
+      const soldUnits = Number(project.soldUnits || 0);
+      const key = String(project.id ?? project._id);
+      let units;
+      let amount;
+      let unitLabel;
+
+      if (Number(raw?.sqYards) > 0) {
+        // Land purchased by area (public project page): price per sq yd, converted to project units for the holding.
+        const sqYards = Number(raw.sqYards);
+        const pricePerSqYd = getConfirmedPricePerSqYd(project);
+        const factor = SQ_METERS_PER_UNIT[project.landAreaUnit];
+        const totalArea = Number(project.totalLandArea);
+        if (!pricePerSqYd || !factor || !(totalArea > 0) || !(totalUnits > 0)) {
+          return res.status(400).json({ message: `${project.name} does not have a confirmed price per sq yd yet. Contact support to buy it.` });
+        }
+        const totalSqYards = (totalArea * factor) / SQ_METERS_PER_UNIT["Sq. Yards"];
+        units = Number(((sqYards * totalUnits) / totalSqYards).toFixed(6));
+        amount = Math.round(sqYards * pricePerSqYd);
+        unitLabel = `${sqYards} sq yd`;
+      } else {
+        const requested = Number(raw?.units);
+        const pricePerUnit = totalUnits > 0 ? Number(project.currentValue) / totalUnits : NaN;
+        if (!Number.isFinite(requested) || requested <= 0) return res.status(400).json({ message: `Enter valid units for ${project.name}.` });
+        if (!Number.isFinite(pricePerUnit) || pricePerUnit <= 0) {
+          return res.status(400).json({ message: `${project.name} has no purchasable price yet.` });
+        }
+        units = requested;
+        amount = Math.round(pricePerUnit * units);
+        unitLabel = String(raw?.unit || `Unit-${units}`).trim().slice(0, 80);
+      }
+
+      const reserved = (reservedUnits.get(key) || 0) + units;
+      if (reserved > totalUnits - soldUnits + 1e-9) {
+        return res.status(400).json({ message: `${project.name} does not have enough units left.` });
+      }
+      if (!(amount > 0)) return res.status(400).json({ message: `Invalid amount for ${project.name}.` });
+      reservedUnits.set(key, reserved);
+      lines.push({
+        projectId: key,
+        projectName: project.name,
+        location: String(raw?.location || project.city || project.location || project.address || "").trim().slice(0, 160),
+        unit: unitLabel,
+        units,
+        amount
+      });
+    }
+
+    const totalRupees = lines.reduce((sum, line) => sum + line.amount, 0);
+    const amountPaise = totalRupees * 100;
+    const receipt = `BH-${Date.now()}-${crypto.randomBytes(3).toString("hex")}`;
+    const response = await fetch("https://api.razorpay.com/v1/orders", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Basic ${Buffer.from(`${RAZORPAY_KEY_ID}:${RAZORPAY_KEY_SECRET}`).toString("base64")}`
+      },
+      body: JSON.stringify({ amount: amountPaise, currency: "INR", receipt, notes: { userId: String(req.investor.userId) } })
+    });
+    const order = await response.json().catch(() => ({}));
+    if (!response.ok || !order.id) {
+      console.error("Razorpay order creation failed:", response.status, order);
+      return res.status(502).json({ message: order?.error?.description || "Unable to start the payment. Try again." });
+    }
+
+    await RazorpayOrder.create({ orderId: order.id, userId: req.investor.userId, amount: amountPaise, currency: "INR", lines });
+    return res.status(201).json({
+      keyId: RAZORPAY_KEY_ID,
+      orderId: order.id,
+      amount: amountPaise,
+      currency: "INR",
+      lines: lines.map(({ projectName, units, amount }) => ({ projectName, units, amount })),
+      customer: {
+        name: req.investor.user.fullName || [req.investor.user.firstName, req.investor.user.lastName].filter(Boolean).join(" "),
+        email: req.investor.user.email || "",
+        contact: req.investor.user.phone || ""
+      }
+    });
+  } catch (error) {
+    console.error("Unable to create Razorpay order:", error);
+    return res.status(500).json({ message: "Unable to start the payment." });
+  }
+});
+
+app.post("/api/investor/razorpay/verify", requireInvestor, async (req, res) => {
+  if (!razorpayEnabled) return res.status(503).json({ message: "Online payments are not configured yet." });
+  const orderId = String(req.body?.razorpay_order_id || "");
+  const paymentId = String(req.body?.razorpay_payment_id || "");
+  const signature = String(req.body?.razorpay_signature || "");
+  if (!orderId || !paymentId || !signature) return res.status(400).json({ message: "Payment details are missing." });
+
+  try {
+    const order = await RazorpayOrder.findOne({ orderId, userId: req.investor.userId });
+    if (!order) return res.status(404).json({ message: "Payment order not found." });
+
+    const expected = crypto.createHmac("sha256", RAZORPAY_KEY_SECRET).update(`${orderId}|${paymentId}`).digest("hex");
+    if (!timingSafeHexEqual(signature, expected)) {
+      return res.status(400).json({ message: "Payment verification failed. If money was deducted, contact support." });
+    }
+
+    if (order.status === "paid" && order.result) return res.json(order.result);
+    try {
+      let outcome = await fulfilRazorpayOrder(orderId, paymentId);
+      // The webhook may be recording this same payment at this moment: wait briefly for it to finish.
+      for (let attempt = 0; outcome.busy && attempt < 10; attempt += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        const latest = await RazorpayOrder.findOne({ orderId }).lean();
+        if (latest?.status === "paid" && latest.result) outcome = { result: latest.result };
+      }
+      if (outcome.result) return res.json(outcome.result);
+      return res.status(409).json({ message: "Your payment is being recorded. Refresh in a moment." });
+    } catch (fulfilError) {
+      console.error(`Razorpay payment ${paymentId} captured but fulfilment failed:`, fulfilError);
+      return res.status(500).json({ message: `Payment received (ID ${paymentId}) but we could not record it. Contact support with this ID.` });
+    }
+  } catch (error) {
+    console.error("Unable to verify Razorpay payment:", error);
+    return res.status(500).json({ message: "Unable to verify the payment." });
+  }
+});
+
+app.post("/api/razorpay/webhook", async (req, res) => {
+  const webhookSecret = String(process.env.RAZORPAY_WEBHOOK_SECRET || "").trim();
+  if (!razorpayEnabled || !webhookSecret) return res.status(503).json({ message: "Webhook is not configured." });
+  const expected = crypto.createHmac("sha256", webhookSecret).update(req.rawBody || "").digest("hex");
+  if (!timingSafeHexEqual(req.get("x-razorpay-signature") || "", expected)) {
+    return res.status(400).json({ message: "Invalid webhook signature." });
+  }
+  try {
+    const event = req.body?.event;
+    if (event === "order.paid" || event === "payment.captured") {
+      const payment = req.body?.payload?.payment?.entity;
+      const orderId = req.body?.payload?.order?.entity?.id || payment?.order_id;
+      if (orderId && payment?.id) {
+        const order = await RazorpayOrder.findOne({ orderId }).lean();
+        if (order && payment.amount != null && Number(payment.amount) !== order.amount) {
+          console.error(`Razorpay webhook amount mismatch for ${orderId}: paid ${payment.amount}, expected ${order.amount}`);
+        } else if (order) {
+          await fulfilRazorpayOrder(orderId, payment.id);
+        }
+      }
+    }
+    return res.json({ received: true });
+  } catch (error) {
+    console.error("Razorpay webhook processing failed:", error);
+    return res.status(500).json({ message: "Webhook processing failed." });
   }
 });
 
@@ -2267,7 +2579,9 @@ app.post("/api/investor/process-payment", requireInvestor, async (req, res) => {
 
     const totalUnits = Number(project.totalUnits);
     const soldUnits = Number(project.soldUnits || 0);
-    const pricePerUnit = totalUnits > 0 ? Number(project.currentValue) / totalUnits : NaN;
+    const pricePerUnit = Number(project.pricePerUnit) > 0
+      ? Number(project.pricePerUnit)
+      : totalUnits > 0 ? Number(project.currentValue) / totalUnits : NaN;
     const expectedAmount = Math.round(pricePerUnit * units);
     if (!Number.isFinite(pricePerUnit) || pricePerUnit <= 0 ||
       units > totalUnits - soldUnits || Math.abs(expectedAmount - investedAmount) > 1) {
@@ -2286,7 +2600,6 @@ app.post("/api/investor/process-payment", requireInvestor, async (req, res) => {
       purchasedAt,
       units,
       investedAmount,
-      investmentValue: investedAmount,
       currentValue,
       status: "Active"
     });
@@ -2301,6 +2614,7 @@ app.post("/api/investor/process-payment", requireInvestor, async (req, res) => {
     });
 
     project.soldUnits = soldUnits + units;
+    project.availableUnits = Math.max(0, totalUnits - project.soldUnits);
     await saveDashboard(data);
     return res.status(201).json({
       success: true,
@@ -2331,6 +2645,106 @@ app.post("/api/investor/process-payment", requireInvestor, async (req, res) => {
   } catch (error) {
     console.error("Unable to record demo investor payment:", error);
     return res.status(500).json({ message: "Unable to record demo payment." });
+  }
+});
+
+app.post("/api/investor/profile-picture", requireInvestor, (req, res) => {
+  profilePictureUpload.single("profilePicture")(req, res, async (uploadError) => {
+    if (uploadError) {
+      const message = uploadError.code === "LIMIT_FILE_SIZE"
+        ? "Profile picture must be 5 MB or smaller."
+        : uploadError.message || "Unable to upload profile picture.";
+      return res.status(400).json({ message });
+    }
+    if (!req.file) return res.status(400).json({ message: "Choose a profile picture to upload." });
+    try {
+      const profilePicture = `/uploads/${req.file.filename}`;
+      await Dashboard.updateOne(
+        { _id: "primary", "users.id": req.investor.user.id },
+        { $set: { "users.$.profilePicture": profilePicture } }
+      );
+      return res.json({ profilePicture });
+    } catch (error) {
+      console.error("Unable to save investor profile picture:", error);
+      fs.rmSync(req.file.path, { force: true });
+      return res.status(500).json({ message: "Unable to save profile picture." });
+    }
+  });
+});
+
+const hashResetOtp = (email, otp) => crypto.createHash("sha256").update(`${email}:${otp}`).digest("hex");
+
+const sendResetOtp = async (email, otp) => {
+  const { SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS } = process.env;
+  if (!SMTP_HOST) {
+    console.log(`[DEV ONLY] Password reset OTP for ${email}: ${otp}`);
+    return;
+  }
+  const port = Number(SMTP_PORT) || 587;
+  await require("nodemailer")
+    .createTransport({ host: SMTP_HOST, port, secure: port === 465, auth: { user: SMTP_USER, pass: SMTP_PASS } })
+    .sendMail({
+      from: SMTP_USER,
+      to: email,
+      subject: "Bhoomani Holdings password reset OTP",
+      text: `Your OTP is ${otp}. It is valid for 10 minutes.`
+    });
+};
+
+app.post("/api/auth/forgot-password", async (req, res) => {
+  const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+  if (!email) return res.status(400).json({ message: "Enter your registered email." });
+  if (!process.env.SMTP_HOST && process.env.OTP_TO_CONSOLE !== "true") {
+    return res.status(503).json({ message: "Password reset email is not set up yet. Contact support." });
+  }
+  // Same reply whether or not the email exists, so nobody can check who is registered
+  const reply = { message: "If this email is registered, an OTP has been sent. You can resend after 1 minute." };
+  try {
+    if (!(await UserCredential.exists({ email }))) return res.json(reply);
+    const recent = await PasswordReset.exists({ email, sentAt: { $gt: new Date(Date.now() - 60 * 1000) } });
+    if (recent) return res.json(reply);
+    const otp = String(crypto.randomInt(100000, 1000000));
+    await PasswordReset.findOneAndUpdate(
+      { email },
+      { otpHash: hashResetOtp(email, otp), attempts: 0, sentAt: new Date(), expiresAt: new Date(Date.now() + 10 * 60 * 1000) },
+      { upsert: true }
+    );
+    sendResetOtp(email, otp).catch((error) => console.error("Unable to send reset OTP:", error));
+    return res.json(reply);
+  } catch (error) {
+    console.error("Forgot password failed:", error);
+    return res.status(500).json({ message: "Unable to send OTP right now." });
+  }
+});
+
+app.post("/api/auth/reset-password", async (req, res) => {
+  const { otp, password, confirmPassword } = req.body || {};
+  const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+  const passwordPattern = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/;
+  if (typeof password !== "string" || !passwordPattern.test(password) || password !== confirmPassword) {
+    return res.status(400).json({ message: "Enter matching passwords with 8+ characters, uppercase, lowercase, number and symbol." });
+  }
+  const invalid = { message: "Invalid or expired OTP." };
+  if (!email || typeof otp !== "string") return res.status(400).json(invalid);
+  try {
+    // Count the attempt first; only 5 tries per OTP
+    const reset = await PasswordReset.findOneAndUpdate(
+      { email, expiresAt: { $gt: new Date() }, attempts: { $lt: 5 } },
+      { $inc: { attempts: 1 } }
+    ).lean();
+    if (!reset || reset.otpHash !== hashResetOtp(email, otp)) return res.status(400).json(invalid);
+    const used = await PasswordReset.deleteOne({ _id: reset._id, otpHash: reset.otpHash });
+    if (!used.deletedCount) return res.status(400).json(invalid);
+
+    const salt = crypto.randomBytes(16).toString("hex");
+    const hash = crypto.scryptSync(password, salt, 64).toString("hex");
+    const credential = await UserCredential.findOneAndUpdate({ email }, { passwordHash: `scrypt$${salt}$${hash}` });
+    if (!credential) return res.status(400).json(invalid);
+    await InvestorSession.deleteMany({ userId: credential.userId });
+    return res.json({ success: true });
+  } catch (error) {
+    console.error("Reset password failed:", error);
+    return res.status(500).json({ message: "Unable to reset password right now." });
   }
 });
 
@@ -2406,24 +2820,77 @@ app.get("/api/investor/withdrawals", requireInvestor, async (req, res) => {
 
 app.get("/api/investor/documents", requireInvestor, async (req, res) => {
   try {
-    const holdings = await InvestorHolding.find({ userId: req.investor.userId })
-      .sort({ purchasedAt: -1, createdAt: -1 })
-      .lean();
+    const [holdings, data, payments] = await Promise.all([
+      InvestorHolding.find({ userId: req.investor.userId })
+        .sort({ purchasedAt: -1, createdAt: -1 })
+        .lean(),
+      readDashboard(),
+      InvestorLedgerEntry.find({ userId: req.investor.userId, type: "Investment" })
+        .sort({ createdAt: -1 })
+        .lean()
+    ]);
 
-    const propertyDocuments = holdings.map((holding) => ({
-      id: String(holding._id),
-      name: `Sale Deed - ${holding.projectName}`,
-      projectName: holding.projectName,
-      location: holding.location,
-      unit: holding.unit,
-      units: holding.units,
-      investedAmount: holding.investedAmount,
-      status: holding.status,
-      purchasedAt: holding.purchasedAt
-    }));
+    // Investor details used to fill the document. Only the LAST 4 Aadhaar digits ever leave the server.
+    const user = req.investor.user || {};
+    const kyc = user.kycDetails || {};
+    const aadhaarDigits = String(kyc.aadhaarnumber || kyc.aadhaarNumber || "").replace(/\D/g, "");
+    const investor = {
+      id: user.id,
+      investorId: user.investorId,
+      fullName: user.fullName || [user.firstName, user.lastName].filter(Boolean).join(" "),
+      firstName: user.firstName,
+      lastName: user.lastName,
+      email: user.email,
+      mobileNumber: user.mobileNumber,
+      address: user.address,
+      address1: user.address1,
+      city: user.city,
+      state: user.state,
+      pincode: user.pincode,
+      country: user.country,
+      kycDetails: {
+        pancardnumber: kyc.pancardnumber || kyc.pannumber || kyc.panNumber || "",
+        aadhaarnumber: aadhaarDigits.length >= 4 ? aadhaarDigits.slice(-4) : ""
+      }
+    };
+
+    const projectFields = [
+      "id", "name", "projectType", "street", "city", "totalLandArea", "landAreaUnit", "totalUnits", "currentValue",
+      "surveyNumbers", "mandal", "subRegistrarOffice", "boundaryNorth", "boundarySouth", "boundaryEast", "boundaryWest",
+      "linkDocNumber", "linkDocDate", "khataPassbookNo", "ecNumber", "ecPeriod", "boardResolutionDate",
+      "locationSketchRef", "cooperationDays", "projectDocument", "projectDocumentName"
+    ];
+    const usedPayments = new Set();
+
+    const propertyDocuments = holdings.map((holding) => {
+      const project = (data?.projects || []).find((item) =>
+        String(item.name || "").trim().toLowerCase() === String(holding.projectName || "").trim().toLowerCase());
+      const payment = payments.find((entry) => !usedPayments.has(String(entry._id)) &&
+        entry.projectName === holding.projectName && Number(entry.amount) === Number(holding.investedAmount));
+      if (payment) usedPayments.add(String(payment._id));
+      const isLease = project?.projectType === "Leasing";
+      return {
+        id: String(holding._id),
+        name: `${isLease ? "Lease Agreement" : "Sale Deed"} - ${holding.projectName}`,
+        mode: isLease ? "Lease" : "Purchase",
+        projectName: holding.projectName,
+        location: holding.location,
+        unit: holding.unit,
+        units: holding.units,
+        investedAmount: holding.investedAmount,
+        status: holding.status,
+        purchasedAt: holding.purchasedAt,
+        paymentReference: payment?.reference || "",
+        project: project ? Object.fromEntries(projectFields.map((key) => [key, project[key]])) : null,
+        // the document is only available once the admin has uploaded it for this project
+        documentUrl: project?.projectDocument || "",
+        documentName: project?.projectDocumentName || ""
+      };
+    });
 
     return res.json({
       eligibleForLandDocuments: propertyDocuments.length > 0,
+      investor,
       propertyDocuments
     });
   } catch (error) {
@@ -2472,7 +2939,7 @@ app.get("/api/investor/support", requireInvestor, async (req, res) => {
   }
 });
 
-app.post("/api/investor/support", requireInvestor, async (req, res) => {
+app.post("/api/investor/support", requireInvestor, supportAttachmentUpload.array("attachments", 3), async (req, res) => {
   const { subject, category, message } = req.body || {};
   const allowedCategories = ["Account", "Documents", "Investments", "Payments", "Other"];
   if (typeof subject !== "string" || subject.trim().length < 3 || subject.trim().length > 120 ||
@@ -2486,7 +2953,8 @@ app.post("/api/investor/support", requireInvestor, async (req, res) => {
       userId: req.investor.userId,
       subject: subject.trim(),
       category,
-      message: message.trim()
+      message: message.trim(),
+      messages: [supportMessagePayload(message.trim(), "investor", "Investor", req.files || [])]
     });
     const result = ticket.toObject();
     delete result.userId;
@@ -2514,6 +2982,7 @@ app.get("/api/staff/support", requireStaff("admin", "manager", "employee"), asyn
         category: ticket.category,
         message: ticket.message,
         status: ticket.status,
+        messages: ticket.messages || [],
         submittedAt: ticket.createdAt,
         investor: {
           fullName: investor?.fullName || `Investor ${userId}`,
@@ -2529,27 +2998,69 @@ app.get("/api/staff/support", requireStaff("admin", "manager", "employee"), asyn
   }
 });
 
-app.post("/api/users", async (req, res) => {
-  const { basicInfo, addressInfo, credentials, otpVerificationToken } = req.body || {};
-  // Enforce prior OTP verification for mobile (token from /api/auth/otp/verify purpose=register)
-  if (basicInfo?.mobileNumber) {
-    const mobileNumber = normalizeMobile(basicInfo.mobileNumber);
-    if (!MOBILE_10_DIGIT.test(mobileNumber)) {
-      return res.status(400).json({ message: "Enter a valid 10-digit Indian mobile number." });
-    }
-    if (typeof otpVerificationToken !== "string" || !otpVerificationToken.trim()) {
-      return res.status(400).json({ code: "OTP_REQUIRED", message: "Mobile OTP verification is required before registration." });
-    }
-    const otpRecord = await OtpRequest.findOne({ mobileNumber, purpose: "register", verified: true }).select("+otpHash");
-    if (!otpRecord || otpRecord.otpHash !== hashOtp(otpVerificationToken.trim()) || otpRecord.expiresAt <= new Date()) {
-      return res.status(400).json({ code: "OTP_REQUIRED", message: "OTP verification expired or invalid. Please verify OTP again." });
-    }
-    // consume verification so token cannot be reused
-    await OtpRequest.deleteOne({ _id: otpRecord._id });
-  }
+const supportMessagePayload = (message, senderRole, senderName, files = []) => ({
+  id: crypto.randomUUID(), message: String(message || "").trim(), senderRole, senderName,
+  createdAt: new Date(), attachments: files.map((file) => ({ name: file.originalname, url: `/uploads/${file.filename}`, size: file.size, mimeType: file.mimetype }))
+});
 
+app.post("/api/investor/support/:ticketId/messages", requireInvestor, supportAttachmentUpload.array("attachments", 3), async (req, res) => {
+  try {
+    const ticket = await InvestorSupportTicket.findOne({ _id: req.params.ticketId, userId: req.investor.userId });
+    if (!ticket) return res.status(404).json({ message: "Support request not found." });
+    const message = String(req.body.message || "").trim();
+    if (!message && !(req.files || []).length) return res.status(400).json({ message: "Write a message or attach a file." });
+    if (message.length > 2000) return res.status(400).json({ message: "Message must be 2,000 characters or fewer." });
+    ticket.messages.push(supportMessagePayload(message, "investor", "Investor", req.files));
+    if (ticket.status === "Resolved") ticket.status = "Open";
+    await ticket.save();
+    return res.status(201).json({ ticket });
+  } catch (error) { console.error("Investor support reply failed:", error); return res.status(500).json({ message: "Unable to send your message." }); }
+});
+
+app.post("/api/staff/support/:ticketId/messages", requireStaff("admin", "manager", "employee"), supportAttachmentUpload.array("attachments", 3), async (req, res) => {
+  try {
+    const ticket = await InvestorSupportTicket.findById(req.params.ticketId);
+    if (!ticket) return res.status(404).json({ message: "Support request not found." });
+    const message = String(req.body.message || "").trim();
+    if (!message && !(req.files || []).length) return res.status(400).json({ message: "Write a message or attach a file." });
+    if (message.length > 2000) return res.status(400).json({ message: "Message must be 2,000 characters or fewer." });
+    const role = req.staff?.role || req.staff?.userRole || "staff";
+    const name = req.staff?.fullName || req.staff?.name || role;
+    ticket.messages.push(supportMessagePayload(message, role, name, req.files));
+    if (ticket.status === "Resolved") ticket.status = "In Progress";
+    await ticket.save();
+    return res.status(201).json({ ticket });
+  } catch (error) { console.error("Staff support reply failed:", error); return res.status(500).json({ message: "Unable to send your reply." }); }
+});
+
+app.patch("/api/staff/support/:ticketId/status", requireStaff("admin", "manager", "employee"), async (req, res) => {
+  const allowed = ["Open", "In Progress", "Resolved"];
+  if (!allowed.includes(req.body?.status)) return res.status(400).json({ message: "Choose a valid support status." });
+  try {
+    const ticket = await InvestorSupportTicket.findByIdAndUpdate(req.params.ticketId, { $set: { status: req.body.status } }, { new: true });
+    if (!ticket) return res.status(404).json({ message: "Support request not found." });
+    return res.json({ ticket });
+  } catch (error) {
+    console.error("Unable to update support status:", error);
+    return res.status(500).json({ message: "Unable to update support status." });
+  }
+});
+
+app.post("/api/users", async (req, res) => {
+  const { basicInfo, addressInfo, credentials } = req.body || {};
   const requiredBasicFields = ["firstname", "lastname", "mobileNumber", "email"];
-  const requiredAddressFields = ["address", "address1", "country", "state", "city", "pincode"];
+  const permanentAddressFields = ["address", "address1", "country", "state", "city", "pincode"];
+  const currentAddressFields = permanentAddressFields.map((field) => `current${field[0].toUpperCase()}${field.slice(1)}`);
+  const hasCurrentAddress = currentAddressFields.some((field) =>
+    Object.prototype.hasOwnProperty.call(addressInfo || {}, field)
+  );
+  const sameAsPermanent = typeof addressInfo?.sameAsPermanent === "boolean"
+    ? addressInfo.sameAsPermanent
+    : !hasCurrentAddress;
+  const requiredAddressFields = [
+    ...permanentAddressFields,
+    ...(!sameAsPermanent ? currentAddressFields : [])
+  ];
   const passwordPattern = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/;
 
   if (!basicInfo || !addressInfo ||
@@ -2590,6 +3101,13 @@ app.post("/api/users", async (req, res) => {
       state: addressInfo.state.trim(),
       city: addressInfo.city.trim(),
       pincode: addressInfo.pincode.trim(),
+      currentAddress: (sameAsPermanent ? addressInfo.address : addressInfo.currentAddress).trim(),
+      currentAddress1: (sameAsPermanent ? addressInfo.address1 : addressInfo.currentAddress1).trim(),
+      currentCountry: (sameAsPermanent ? addressInfo.country : addressInfo.currentCountry).trim(),
+      currentState: (sameAsPermanent ? addressInfo.state : addressInfo.currentState).trim(),
+      currentCity: (sameAsPermanent ? addressInfo.city : addressInfo.currentCity).trim(),
+      currentPincode: (sameAsPermanent ? addressInfo.pincode : addressInfo.currentPincode).trim(),
+      sameAsPermanent,
       approvalStatus: "Pending for Approval"
     };
 
@@ -2623,97 +3141,6 @@ app.post("/api/users", async (req, res) => {
   }
 });
 
-app.patch("/api/admin/users/:id", requireStaff("admin"), async (req, res) => {
-  const userId = Number(req.params.id);
-  const draft = req.body || {};
-  const firstName = typeof draft.firstName === "string" ? draft.firstName.trim() : "";
-  const lastName = typeof draft.lastName === "string" ? draft.lastName.trim() : "";
-  const email = typeof draft.email === "string" ? draft.email.trim().toLowerCase() : "";
-  const mobileNumber = typeof draft.mobileNumber === "string" ? draft.mobileNumber.trim() : "";
-  if (!Number.isInteger(userId) || userId < 1) return res.status(400).json({ message: "Invalid user ID" });
-  if (!firstName || !lastName || !mobileNumber || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    return res.status(400).json({ message: "Enter a valid name, email, and mobile number" });
-  }
-  if (firstName.length > 100 || lastName.length > 100 || email.length > 254 || mobileNumber.length > 24) {
-    return res.status(400).json({ message: "One or more user details exceed the allowed length" });
-  }
-
-  const textFields = ["relativeRelation", "relativeName", "dateOfBirth", "gender", "address", "address1", "city", "state", "country", "pincode"];
-  const nestedFields = {
-    kycDetails: ["pancardnumber", "aadhaarnumber"],
-    nomineeDetails: ["UserName", "UserNumber", "Relationship"],
-    bankDetails: ["accountholdername", "bankname", "accountnumber", "ifsccode", "upiid"]
-  };
-  for (const field of textFields) {
-    if (draft[field] !== undefined && typeof draft[field] !== "string") {
-      return res.status(400).json({ message: `Invalid ${field}` });
-    }
-  }
-  for (const [section, fields] of Object.entries(nestedFields)) {
-    if (draft[section] !== undefined && (!draft[section] || typeof draft[section] !== "object" || Array.isArray(draft[section]))) {
-      return res.status(400).json({ message: `Invalid ${section}` });
-    }
-    for (const field of fields) {
-      if (draft[section]?.[field] !== undefined && typeof draft[section][field] !== "string") {
-        return res.status(400).json({ message: `Invalid ${field}` });
-      }
-    }
-  }
-
-  try {
-    const data = await readDashboard();
-    const user = (data.users || []).find((item) => Number(item.id) === userId);
-    if (!user) return res.status(404).json({ message: "User not found" });
-    if ((data.users || []).some((item) => Number(item.id) !== userId && String(item.email || "").toLowerCase() === email)) {
-      return res.status(409).json({ message: "This email is already registered to another user" });
-    }
-
-    const credential = await UserCredential.findOne({ userId }).exec();
-    const conflictingCredential = await UserCredential.findOne({ email, userId: { $ne: userId } }).lean();
-    if (conflictingCredential) return res.status(409).json({ message: "This email is already registered to another user" });
-
-    const previousEmail = String(user.email || "").toLowerCase();
-    user.firstName = firstName;
-    user.lastName = lastName;
-    user.fullName = `${firstName} ${lastName}`;
-    user.email = email;
-    user.mobileNumber = mobileNumber;
-    for (const field of textFields) {
-      if (draft[field] !== undefined) user[field] = draft[field].trim();
-    }
-    for (const [section, fields] of Object.entries(nestedFields)) {
-      if (draft[section] !== undefined) {
-        user[section] = { ...(user[section] || {}) };
-        for (const field of fields) {
-          if (draft[section][field] !== undefined) user[section][field] = draft[section][field].trim();
-        }
-      }
-    }
-
-    try {
-      if (credential && credential.email !== email) {
-        credential.email = email;
-        await credential.save();
-      }
-      if (previousEmail !== email) await KycApproval.updateOne({ userId }, { $set: { email } });
-      await saveDashboard(data);
-    } catch (saveError) {
-      if (credential && credential.email !== previousEmail) {
-        credential.email = previousEmail;
-        await credential.save().catch(() => {});
-      }
-      if (previousEmail !== email) await KycApproval.updateOne({ userId }, { $set: { email: previousEmail } }).catch(() => {});
-      throw saveError;
-    }
-
-    return res.json({ user });
-  } catch (error) {
-    if (error.code === 11000) return res.status(409).json({ message: "This email is already registered to another user" });
-    console.error("Unable to update investor details:", error);
-    return res.status(500).json({ message: "Unable to update user details" });
-  }
-});
-
 app.patch("/api/users/:id/basic-details-viewed", requireStaff("admin"), async (req, res) => {
   try {
     const data = await readDashboard();
@@ -2740,12 +3167,6 @@ app.patch("/api/users/:id/status", requireStaff("admin", "manager"), async (req,
     const data = await readDashboard();
     const user = (data.users || []).find((item) => Number(item.id) === Number(req.params.id));
     if (!user) return res.status(404).json({ message: "User not found" });
-
-    const currentStatus = String(user.approvalStatus || "Pending for Approval").toLowerCase();
-    if (["approved", "accept", "rejected", "reject"].includes(currentStatus)) {
-      const statusLabel = ["approved", "accept"].includes(currentStatus) ? "approved" : "rejected";
-      return res.status(409).json({ message: `User has already been ${statusLabel}` });
-    }
 
     user.approvalStatus = req.body.approvalStatus;
     if (req.body.approvalStatus === "Approved") {
@@ -2781,6 +3202,10 @@ app.patch("/api/users/registration-details", async (req, res) => {
     const data = await readDashboard();
     const user = (data.users || []).find((item) => item.email.toLowerCase() === email.trim().toLowerCase());
     if (!user) return res.status(404).json({ message: "Registered user not found" });
+    // Approved investors must change bank details through the approval flow.
+    if (bankInfo && user.approvalStatus === "Approved") {
+      return res.status(403).json({ message: "Change bank details from your investor profile." });
+    }
 
     if (nomineeInfo) {
       user.nomineeDetails = {
@@ -2859,7 +3284,7 @@ app.patch("/api/users/kyc", async (req, res) => {
         status: user.kycStatus,
         approvalDetails: null
       },
-      { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true }
+      { upsert: true, returnDocument: "after", runValidators: true, setDefaultsOnInsert: true }
     );
     await saveDashboard(data);
     return res.json(user);
@@ -2931,7 +3356,7 @@ app.patch("/api/admin/projects/:id/cover", requireStaff("admin"), parseAdminProj
           "projects.$.photos": [`/uploads/${req.file.filename}`, ...existingPhotos.slice(1)]
         }
       },
-      { new: true }
+      { returnDocument: "after" }
     );
     if (!updatedDashboard) {
       removeUploadedFiles({ photos: [req.file] });
@@ -2948,10 +3373,61 @@ app.patch("/api/admin/projects/:id/cover", requireStaff("admin"), parseAdminProj
   }
 });
 
+const isValidProjectConfiguration = (configuration) => {
+  if (configuration === undefined) return true;
+  if (!configuration || typeof configuration !== "object" || Array.isArray(configuration)) return false;
+
+  const { meta, project, financials, landDetails, tenureAndExit, location, mediaGallery, documentsVault } = configuration;
+  return Boolean(
+    meta && typeof meta === "object" && !Array.isArray(meta) &&
+    project && typeof project === "object" && !Array.isArray(project) &&
+    financials && typeof financials === "object" && !Array.isArray(financials) &&
+    (landDetails === null || (landDetails && typeof landDetails === "object" && !Array.isArray(landDetails))) &&
+    tenureAndExit && typeof tenureAndExit === "object" && !Array.isArray(tenureAndExit) &&
+    location && typeof location === "object" && !Array.isArray(location) &&
+    Array.isArray(location.nearbyLandmarks) &&
+    Array.isArray(mediaGallery) &&
+    Array.isArray(documentsVault)
+  );
+};
+
+const projectDeedFields = [
+  "surveyNumbers",
+  "mandal",
+  "subRegistrarOffice",
+  "boundaryNorth",
+  "boundarySouth",
+  "boundaryEast",
+  "boundaryWest",
+  "linkDocNumber",
+  "linkDocDate",
+  "khataPassbookNo",
+  "ecNumber",
+  "ecPeriod",
+  "boardResolutionDate",
+  "locationSketchRef",
+  "cooperationDays"
+];
+
+const hasInvalidProjectDeedFields = (body) => projectDeedFields.some((field) =>
+  body[field] !== undefined && typeof body[field] !== "string"
+);
+
+const getProjectDeedDetails = (body, existing = {}) => Object.fromEntries(
+  projectDeedFields.map((field) => [
+    field,
+    body[field] === undefined ? existing[field] || "" : body[field].trim()
+  ])
+);
+
 app.patch("/api/projects/:id", parseProjectUpload, async (req, res) => {
   try {
     let body = req.body || {};
+    const deleteProjectDocument = req.body?.deleteProjectDocument === "true";
     const replacementIndicesValue = body.photoReplacementIndices;
+    const appendPhotoCountValue = body.photoAppendCount;
+    const photoRemoveIndicesValue = body.photoRemoveIndices;
+    const videoRemoveIndicesValue = body.videoRemoveIndices;
     if (typeof body.project === "string") {
       try {
         body = JSON.parse(body.project);
@@ -2961,8 +3437,33 @@ app.patch("/api/projects/:id", parseProjectUpload, async (req, res) => {
       }
     }
 
-    const replacementPhotos = req.files?.photos || [];
+    try {
+      body.configuration = applyGalleryMediaUploads(
+        body.configuration,
+        req.files?.galleryPhotos || [],
+        req.files?.galleryVideos || [],
+        req.body?.galleryPhotoIndices,
+        req.body?.galleryVideoIndices
+      );
+      body.configuration = applyVaultDocumentUploads(
+        body.configuration,
+        req.files?.vaultDocuments || [],
+        req.body?.vaultDocumentIndices
+      );
+    } catch (mediaError) {
+      removeUploadedFiles(req.files);
+      return res.status(400).json({ message: mediaError.message });
+    }
+
+    const uploadedPhotos = req.files?.photos || [];
+    const appendPhotoCount = appendPhotoCountValue === undefined ? 0 : Number(appendPhotoCountValue);
+    if (!Number.isInteger(appendPhotoCount) || appendPhotoCount < 0 || appendPhotoCount > uploadedPhotos.length) {
+      removeUploadedFiles(req.files);
+      return res.status(400).json({ message: "Select valid photos to add to the project." });
+    }
+    const replacementPhotoCount = uploadedPhotos.length - appendPhotoCount;
     const uploadedVideos = req.files?.videos || [];
+    const uploadedProjectDocument = req.files?.projectDocument?.[0] || null;
     const data = await readDashboard();
     const projectIndex = data.projects.findIndex((item) => Number(item.id) === Number(req.params.id));
     if (projectIndex === -1) {
@@ -2971,6 +3472,8 @@ app.patch("/api/projects/:id", parseProjectUpload, async (req, res) => {
     }
 
     const project = data.projects[projectIndex];
+    const currentPhotos = Array.isArray(project.photos) ? project.photos : [];
+    const currentVideos = Array.isArray(project.videos) ? project.videos : [];
     if (Object.keys(body).length === 0) {
       removeUploadedFiles(req.files);
       return res.status(400).json({ message: "No project fields to update" });
@@ -2980,6 +3483,11 @@ app.patch("/api/projects/:id", parseProjectUpload, async (req, res) => {
     const soldUnits = Number(body.soldUnits ?? project.soldUnits);
     const initialValue = Number(body.initialValue ?? project.initialValue);
     const currentValue = Number(body.currentValue ?? project.currentValue);
+    const pricePerUnit = body.pricePerUnit === undefined
+      ? Number(project.pricePerUnit) > 0
+        ? Number(project.pricePerUnit)
+        : currentValue / totalUnits
+      : Number(body.pricePerUnit);
     const expectedROI = body.expectedROI === undefined
       ? project.expectedROI ?? null
       : body.expectedROI === "" || body.expectedROI === null ? null : Number(body.expectedROI);
@@ -3003,8 +3511,9 @@ app.patch("/api/projects/:id", parseProjectUpload, async (req, res) => {
     const city = body.city ?? project.city ?? project.location ?? "";
     const pincode = body.pincode ?? project.pincode ?? "";
     const description = body.description ?? project.description ?? "";
-    const landAreaUnits = ["Sq. Ft.", "Sq. Yards", "Acres", "Sq. Meters"];
+    const landAreaUnits = ["Sq. Ft.", "Sq. Yards", "Acres", "Sq. Meters", "Guntas"];
     const categories = ["Real Estate", "Energy", "Farmland", "Commercial"];
+    const statuses = ["Active", "Inactive", "Draft", "Upcoming", "Fully Funded"];
 
     if (typeof name !== "string" || !name.trim() ||
       !["Leasing", "Ownership"].includes(projectType) ||
@@ -3012,23 +3521,26 @@ app.patch("/api/projects/:id", parseProjectUpload, async (req, res) => {
       !Number.isInteger(soldUnits) || soldUnits < 0 || soldUnits > totalUnits ||
       !Number.isFinite(initialValue) || initialValue < 0 ||
       !Number.isFinite(currentValue) || currentValue < 0 ||
+      !Number.isFinite(pricePerUnit) || pricePerUnit < 0 ||
       (expectedROI !== null && (!Number.isFinite(expectedROI) || expectedROI < 0)) ||
       (tenure !== null && (!Number.isFinite(tenure) || tenure < 0)) ||
       (category !== "" && !categories.includes(category)) ||
-      !Number.isFinite(totalLandArea) || totalLandArea <= 0 ||
+      !Number.isFinite(totalLandArea) || (projectType === "Ownership" ? totalLandArea <= 0 : totalLandArea < 0) ||
       !landAreaUnits.includes(landAreaUnit) ||
+      !isValidProjectConfiguration(body.configuration) ||
+      hasInvalidProjectDeedFields(body) ||
       (latitudeValue !== null && (!Number.isFinite(latitudeValue) || latitudeValue < -90 || latitudeValue > 90)) ||
       (longitudeValue !== null && (!Number.isFinite(longitudeValue) || longitudeValue < -180 || longitudeValue > 180)) ||
       typeof address !== "string" || typeof street !== "string" || typeof city !== "string" ||
       typeof description !== "string" ||
       (pincode !== "" && (typeof pincode !== "string" || !/^[1-9][0-9]{5}$/.test(pincode))) ||
-      !["Active", "Inactive"].includes(status)) {
+      !statuses.includes(status)) {
       removeUploadedFiles(req.files);
       return res.status(400).json({ message: "Enter valid project details" });
     }
 
     let photoReplacementIndices = [];
-    if (replacementPhotos.length > 0) {
+    if (replacementPhotoCount > 0) {
       try {
         photoReplacementIndices = JSON.parse(replacementIndicesValue || "[]");
       } catch {
@@ -3036,9 +3548,8 @@ app.patch("/api/projects/:id", parseProjectUpload, async (req, res) => {
         return res.status(400).json({ message: "Select a valid project image to replace." });
       }
 
-      const currentPhotos = Array.isArray(project.photos) ? project.photos : [];
       const indicesAreValid = Array.isArray(photoReplacementIndices) &&
-        photoReplacementIndices.length === replacementPhotos.length &&
+        photoReplacementIndices.length === replacementPhotoCount &&
         new Set(photoReplacementIndices).size === photoReplacementIndices.length &&
         photoReplacementIndices.every((index) =>
           Number.isInteger(index) && index >= 0 && index < currentPhotos.length
@@ -3047,10 +3558,39 @@ app.patch("/api/projects/:id", parseProjectUpload, async (req, res) => {
         removeUploadedFiles(req.files);
         return res.status(400).json({ message: "Select a valid project image to replace." });
       }
-      if (replacementPhotos.some((file) => file.size > maxImageSize)) {
-        removeUploadedFiles(req.files);
-        return res.status(400).json({ message: "Image size must be less than 5 MB." });
+    } else if (replacementIndicesValue !== undefined && replacementIndicesValue !== "[]") {
+      removeUploadedFiles(req.files);
+      return res.status(400).json({ message: "Select a valid project image to replace." });
+    }
+
+    const parseIndexList = (value) => {
+      if (value === undefined) return [];
+      if (Array.isArray(value)) return value;
+      try {
+        const parsed = JSON.parse(value);
+        return Array.isArray(parsed) ? parsed : null;
+      } catch {
+        return null;
       }
+    };
+    const photoRemoveIndices = parseIndexList(photoRemoveIndicesValue);
+    const videoRemoveIndices = parseIndexList(videoRemoveIndicesValue);
+    const validIndices = (indices, length) => indices !== null &&
+      new Set(indices).size === indices.length &&
+      indices.every((index) => Number.isInteger(index) && index >= 0 && index < length);
+    if (!validIndices(photoRemoveIndices, currentPhotos.length) ||
+      photoRemoveIndices.some((index) => photoReplacementIndices.includes(index))) {
+      removeUploadedFiles(req.files);
+      return res.status(400).json({ message: "Select valid project photos to remove." });
+    }
+    if (!validIndices(videoRemoveIndices, currentVideos.length)) {
+      removeUploadedFiles(req.files);
+      return res.status(400).json({ message: "Select valid project videos to remove." });
+    }
+    if (uploadedPhotos.some((file) => file.size > maxImageSize) ||
+      (req.files?.galleryPhotos || []).some((file) => file.size > maxImageSize)) {
+      removeUploadedFiles(req.files);
+      return res.status(400).json({ message: "Image size must be less than 5 MB." });
     }
 
     data.stats.totalUnits += totalUnits - Number(project.totalUnits || 0);
@@ -3067,10 +3607,10 @@ app.patch("/api/projects/:id", parseProjectUpload, async (req, res) => {
       currentValue,
       expectedROI,
       tenure,
-      pricePerUnit: currentValue / totalUnits,
+      pricePerUnit,
       totalLandArea,
       landAreaUnit,
-      unitsPerArea: totalUnits / totalLandArea,
+      unitsPerArea: totalLandArea > 0 ? totalUnits / totalLandArea : null,
       status,
       latitude: latitudeValue,
       longitude: longitudeValue,
@@ -3078,20 +3618,52 @@ app.patch("/api/projects/:id", parseProjectUpload, async (req, res) => {
       street: street.trim(),
       city: city.trim(),
       location: city.trim(),
-      pincode
+      pincode,
+      ...getProjectDeedDetails(body, project)
     };
-
-    if (replacementPhotos.length > 0) {
-      nextProject.photos = Array.isArray(project.photos) ? [...project.photos] : [];
-      photoReplacementIndices.forEach((index, replacementIndex) => {
-        nextProject.photos[index] = `/uploads/${replacementPhotos[replacementIndex].filename}`;
-      });
+    if (body.configuration !== undefined) nextProject.configuration = body.configuration;
+    if (uploadedProjectDocument) {
+      nextProject.projectDocument = `/uploads/${uploadedProjectDocument.filename}`;
+      nextProject.projectDocumentName = uploadedProjectDocument.originalname;
+    } else if (deleteProjectDocument) {
+      nextProject.projectDocument = "";
+      nextProject.projectDocumentName = "";
     }
-    if (uploadedVideos.length > 0) {
+
+    if (uploadedPhotos.length > 0 || photoRemoveIndices.length > 0) {
+      const replacementFilesByIndex = new Map(photoReplacementIndices.map((index, replacementIndex) =>
+        [index, uploadedPhotos[replacementIndex]]
+      ));
+      const removedPhotoIndexes = new Set(photoRemoveIndices);
+      nextProject.photos = currentPhotos.flatMap((photo, index) => {
+        if (removedPhotoIndexes.has(index)) return [];
+        const replacementFile = replacementFilesByIndex.get(index);
+        return [replacementFile ? `/uploads/${replacementFile.filename}` : photo];
+      });
+      nextProject.photos.push(...uploadedPhotos.slice(replacementPhotoCount).map((file) => `/uploads/${file.filename}`));
+    }
+    if (uploadedVideos.length > 0 || videoRemoveIndices.length > 0) {
+      const removedVideoIndexes = new Set(videoRemoveIndices);
       nextProject.videos = [
-        ...(Array.isArray(project.videos) ? project.videos : []),
+        ...currentVideos.filter((_, index) => !removedVideoIndexes.has(index)),
         ...uploadedVideos.map((file) => `/uploads/${file.filename}`)
       ];
+    }
+    if (body.deleteProjectDocument === true || body.deleteProjectDocument === "true") {
+      if (project.projectDocument) {
+        const oldPath = path.join(uploadDirectory, path.basename(project.projectDocument));
+        try { fs.unlinkSync(oldPath); } catch (error) { if (error.code !== "ENOENT") console.error(error); }
+      }
+      delete nextProject.projectDocument;
+      delete nextProject.projectDocumentName;
+    }
+    if (uploadedProjectDocument) {
+      if (project.projectDocument) {
+        const oldPath = path.join(uploadDirectory, path.basename(project.projectDocument));
+        try { fs.unlinkSync(oldPath); } catch (error) { if (error.code !== "ENOENT") console.error(error); }
+      }
+      nextProject.projectDocument = `/uploads/${uploadedProjectDocument.filename}`;
+      nextProject.projectDocumentName = uploadedProjectDocument.originalname;
     }
 
     data.projects[projectIndex] = nextProject;
@@ -3123,9 +3695,27 @@ app.post("/api/projects", requireStaff("admin", "manager"), parseProjectUpload, 
   let projectDetails;
   try {
     projectDetails = JSON.parse(req.body.project || "{}");
-  } catch (error) {
+  } catch {
     removeUploadedFiles(req.files);
     return res.status(400).json({ message: "Enter valid project details" });
+  }
+
+  try {
+    projectDetails.configuration = applyGalleryMediaUploads(
+      projectDetails.configuration,
+      req.files?.galleryPhotos || [],
+      req.files?.galleryVideos || [],
+      req.body?.galleryPhotoIndices,
+      req.body?.galleryVideoIndices
+    );
+    projectDetails.configuration = applyVaultDocumentUploads(
+      projectDetails.configuration,
+      req.files?.vaultDocuments || [],
+      req.body?.vaultDocumentIndices
+    );
+  } catch (mediaError) {
+    removeUploadedFiles(req.files);
+    return res.status(400).json({ message: mediaError.message });
   }
 
   const {
@@ -3142,6 +3732,7 @@ app.post("/api/projects", requireStaff("admin", "manager"), parseProjectUpload, 
     totalLandArea,
     landAreaUnit,
     status = "Active",
+    configuration,
     latitude,
     longitude,
     address = "",
@@ -3153,17 +3744,23 @@ app.post("/api/projects", requireStaff("admin", "manager"), parseProjectUpload, 
   const sold = Number(soldUnits);
   const initialValueNumber = Number(initialValue);
   const currentValueNumber = Number(currentValue);
+  const pricePerUnitNumber = projectDetails.pricePerUnit === undefined
+    ? currentValueNumber / total
+    : Number(projectDetails.pricePerUnit);
   const expectedROINumber = expectedROI == null || expectedROI === "" ? null : Number(expectedROI);
   const tenureNumber = tenure == null || tenure === "" ? null : Number(tenure);
   const landArea = Number(totalLandArea);
   const latitudeValue = latitude == null || latitude === "" ? null : Number(latitude);
   const longitudeValue = longitude == null || longitude === "" ? null : Number(longitude);
-  const landAreaUnits = ["Sq. Ft.", "Sq. Yards", "Acres", "Sq. Meters"];
+  const landAreaUnits = ["Sq. Ft.", "Sq. Yards", "Acres", "Sq. Meters", "Guntas"];
   const categories = ["Real Estate", "Energy", "Farmland", "Commercial"];
+  const statuses = ["Active", "Inactive", "Draft", "Upcoming", "Fully Funded"];
   const uploadedPhotos = req.files?.photos || [];
   const uploadedVideos = req.files?.videos || [];
+  const uploadedProjectDocument = req.files?.projectDocument?.[0] || null;
 
-  const oversizedPhoto = uploadedPhotos.some((file) => file.size > maxImageSize);
+  const oversizedPhoto = uploadedPhotos.some((file) => file.size > maxImageSize) ||
+    (req.files?.galleryPhotos || []).some((file) => file.size > maxImageSize);
   if (oversizedPhoto) {
     removeUploadedFiles(req.files);
     return res.status(400).json({ message: "Image size must be less than 5 MB." });
@@ -3177,17 +3774,20 @@ app.post("/api/projects", requireStaff("admin", "manager"), parseProjectUpload, 
     !Number.isInteger(sold) || sold < 0 || sold > total ||
     !Number.isFinite(initialValueNumber) || initialValueNumber < 0 ||
     !Number.isFinite(currentValueNumber) || currentValueNumber < 0 ||
+    !Number.isFinite(pricePerUnitNumber) || pricePerUnitNumber < 0 ||
     (expectedROINumber !== null && (!Number.isFinite(expectedROINumber) || expectedROINumber < 0)) ||
     (tenureNumber !== null && (!Number.isFinite(tenureNumber) || tenureNumber < 0)) ||
-    !Number.isFinite(landArea) || landArea <= 0 ||
+    !Number.isFinite(landArea) || (projectType === "Ownership" ? landArea <= 0 : landArea < 0) ||
     !landAreaUnits.includes(landAreaUnit) ||
+    !isValidProjectConfiguration(configuration) ||
+    hasInvalidProjectDeedFields(projectDetails) ||
     (latitudeValue !== null && (!Number.isFinite(latitudeValue) || latitudeValue < -90 || latitudeValue > 90)) ||
     (longitudeValue !== null && (!Number.isFinite(longitudeValue) || longitudeValue < -180 || longitudeValue > 180)) ||
     typeof address !== "string" ||
     typeof street !== "string" ||
     typeof city !== "string" ||
     (pincode !== "" && (typeof pincode !== "string" || !/^[1-9][0-9]{5}$/.test(pincode))) ||
-    !["Active", "Inactive"].includes(status)) {
+    !statuses.includes(status)) {
     removeUploadedFiles(req.files);
     return res.status(400).json({ message: "Enter valid project details" });
   }
@@ -3208,10 +3808,10 @@ app.post("/api/projects", requireStaff("admin", "manager"), parseProjectUpload, 
       currentValue: currentValueNumber,
       expectedROI: expectedROINumber,
       tenure: tenureNumber,
-      pricePerUnit: currentValueNumber / total,
+      pricePerUnit: pricePerUnitNumber,
       totalLandArea: landArea,
       landAreaUnit,
-      unitsPerArea: total / landArea,
+      unitsPerArea: landArea > 0 ? total / landArea : null,
       status,
       latitude: latitudeValue,
       longitude: longitudeValue,
@@ -3219,8 +3819,11 @@ app.post("/api/projects", requireStaff("admin", "manager"), parseProjectUpload, 
       street: street.trim(),
       city: city.trim(),
       pincode,
+      ...getProjectDeedDetails(projectDetails),
       photos: uploadedPhotos.map((file) => `/uploads/${file.filename}`),
-      videos: uploadedVideos.map((file) => `/uploads/${file.filename}`)
+      videos: uploadedVideos.map((file) => `/uploads/${file.filename}`),
+      ...(configuration !== undefined ? { configuration } : {}),
+      ...(uploadedProjectDocument ? { projectDocument: `/uploads/${uploadedProjectDocument.filename}`, projectDocumentName: uploadedProjectDocument.originalname } : {})
     };
 
     data.projects.push(project);
@@ -3264,6 +3867,12 @@ app.post("/api/projects", requireStaff("admin", "manager"), parseProjectUpload, 
     res.status(500).json({ message: "Unable to save project" });
   }
 });
+
+require("./bankAccounts")(app, {
+  requireInvestor, requireStaff, readDashboard, saveDashboard,
+  InvestorNotification, StaffNotification, Employee
+});
+require("./siteStatistics")(app, { requireStaff, readDashboard });
 
 app.get("/api/health", (req, res) => {
   res.json({

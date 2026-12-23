@@ -56,25 +56,25 @@ export default function EmployeeLogin() {
   };
 
   return (
-    <>
+    <div className="login-layout">
       <Header />
       <main className="login-page">
         <section className="login-panel" aria-labelledby="employee-login-title">
-        <h1 id="employee-login-title">Staff Login</h1>
-        <form className="login-form" onSubmit={handleSubmit}>
-          <label htmlFor="employee-email">Email</label>
-          <input id="employee-email" name="email" type="email" autoComplete="username" required />
-          <label htmlFor="employee-password">Password</label>
-          <div className="login-password-field">
-            <input id="employee-password" name="password" type={showPassword ? "text" : "password"} autoComplete="current-password" required />
-            <PasswordVisibilityToggle visible={showPassword} onToggle={() => setShowPassword((visible) => !visible)} />
-          </div>
-          <button type="submit" disabled={submitting}>{submitting ? "Signing In..." : "Sign In"}</button>
-          {error && <p className="login-message" role="alert">{error}</p>}
-        </form>
-        <p className="employee-login-prompt"><Link to={ROUTES.LOGIN}>Back to Investor Login</Link></p>
+          <h1 id="employee-login-title">Staff Login</h1>
+          <form className="login-form" onSubmit={handleSubmit}>
+            <label htmlFor="employee-email">Email</label>
+            <input id="employee-email" name="email" type="email" autoComplete="username" required />
+            <label htmlFor="employee-password">Password</label>
+            <div className="login-password-field">
+              <input id="employee-password" name="password" type={showPassword ? "text" : "password"} autoComplete="current-password" required />
+              <PasswordVisibilityToggle visible={showPassword} onToggle={() => setShowPassword((visible) => !visible)} />
+            </div>
+            <button type="submit" disabled={submitting}>{submitting ? "Signing In..." : "Sign In"}</button>
+            {error && <p className="login-message" role="alert">{error}</p>}
+          </form>
+          <p className="employee-login-prompt"><Link to={ROUTES.LOGIN}>Back to Investor Login</Link></p>
         </section>
       </main>
-    </>
+    </div>
   );
 }
