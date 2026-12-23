@@ -146,6 +146,22 @@ const configuredMediaUrl = (media) => {
   return url ? apiAssetUrl(url) : '';
 };
 
+function ProjectPhoto({ image, alt }) {
+  const src = apiAssetUrl(image);
+  const [failedSrc, setFailedSrc] = useState('');
+  if (!src || failedSrc === src) return null;
+
+  return (
+    <img
+      className="project-img-photo"
+      src={src}
+      alt={alt}
+      loading="lazy"
+      onError={() => setFailedSrc(src)}
+    />
+  );
+}
+
 export default function Home() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -489,11 +505,26 @@ export default function Home() {
             {[...projects].sort((first, second) => Number(second.id) - Number(first.id)).map((project) => {
               const category = project.category || 'Project';
               const image = previewProjectPhotos[String(project.id)] || project.photos?.[0];
+              const projectPath = `${ROUTES.PROJECTS}/${project.id ?? project._id}`;
               return (
-                <article className="project-card" key={project.id}>
+                <article
+                  className="project-card"
+                  key={project.id ?? project._id}
+                  role="link"
+                  tabIndex={0}
+                  aria-label={`View ${project.name || 'project'} details`}
+                  onClick={() => navigate(projectPath)}
+                  onKeyDown={(event) => {
+                    if (event.target !== event.currentTarget) return;
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault();
+                      navigate(projectPath);
+                    }
+                  }}
+                >
                   <div className={`project-img ${projectCategoryClasses[category] || 'proj-real-estate'}`}>
                     {image ? (
-                      <img className="project-img-photo" src={apiAssetUrl(image)} alt={project.name || 'Project'} loading="lazy" />
+                      <ProjectPhoto image={image} alt={project.name || 'Project'} />
                     ) : (
                       <ProjectArtwork category={category} />
                     )}
@@ -514,7 +545,10 @@ export default function Home() {
                         </div>
                       </div>
                     </div>
-                    <button className="project-cta" type="button" onClick={() => navigate(ROUTES.BASIC_INFO)}>
+                    <button className="project-cta" type="button" onClick={(event) => {
+                      event.stopPropagation();
+                      navigate(ROUTES.BASIC_INFO);
+                    }}>
                       Invest Now
                     </button>
                   </div>

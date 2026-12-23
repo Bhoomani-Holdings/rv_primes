@@ -60,7 +60,7 @@ function ProjectOverview({ projects, title = "Project Overview", onViewAll, onPr
                   <>
                     <td>{project.soldUnits}</td>
                     <td>{project.availableUnits}</td>
-                    <td>{project.expectedROI == null ? "-" : `${project.expectedROI}%`}</td>
+                    <td>{project.expectedROI == null ? "-" : `${Number(project.expectedROI).toFixed(2)}%`}</td>
                     <td>{project.tenure == null ? "-" : `${project.tenure} Years`}</td>
                     <td>
                       <span className={project.status === "Active" ? "status-active" : "status-inactive"}>

@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { ROUTES } from "../../../routes/routesPath";
 import { authApi } from "../../../api/authApi";
 import OtpVerification from "../../../components/OtpVerification/OtpVerification";
+import Header from "../../../components/header/Header";
 import "./login.css";
 
 export default function Login() {
@@ -77,8 +78,10 @@ export default function Login() {
   };
 
   return (
-    <main className="login-page">
-      <section className="login-panel" aria-labelledby="login-title">
+    <>
+      <Header />
+      <main className="login-page">
+        <section className="login-panel" aria-labelledby="login-title">
         {!otpStep ? (
           <>
             <h1 id="login-title">Investor Login</h1>
@@ -169,8 +172,8 @@ export default function Login() {
             }}
           />
         )}
-      </section>
-      {approvalPopup && (
+        </section>
+        {approvalPopup && (
         <div
           className="login-popup-backdrop"
           role="presentation"
@@ -185,7 +188,8 @@ export default function Login() {
             </button>
           </section>
         </div>
-      )}
-    </main>
+        )}
+      </main>
+    </>
   );
 }

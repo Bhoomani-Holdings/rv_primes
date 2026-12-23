@@ -1,0 +1,10 @@
+.bank-approvals { padding: 20px; border: 1px solid #e1e8f2; border-radius: 14px; background: #fff; color: #172642; }
+.bank-approvals header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
+.bank-approvals h1 { margin: 0; font-size: 20px; }
+.bank-approvals__scroll { margin-top: 16px; overflow-x: auto; }
+.bank-approvals table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.bank-approvals th, .bank-approvals td { padding: 12px 10px; border-bottom: 1px solid #edf0f5; text-align: left; }
+.bank-approvals button { margin-right: 6px; padding: 7px 12px; border: 0; border-radius: 7px; background: #20824e; color: #fff; font-weight: 700; cursor: pointer; }
+.bank-approvals .bank-approvals__reject { background: #b42332; }
+.bank-approvals button:disabled { opacity: 0.6; }
+.bank-approvals__error { color: #b42332; }

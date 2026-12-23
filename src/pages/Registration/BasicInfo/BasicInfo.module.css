@@ -20,6 +20,37 @@
     font-family: "Roboto";
 }
 
+.titleRow {
+    position: relative;
+}
+
+.existingUsersButton {
+    position: absolute;
+    top: 0;
+    right: 0;
+    min-height: 34px;
+    padding: 0 18px;
+    border: 1px solid #0d347c;
+    border-radius: 999px;
+    background: #fff;
+    color: #0d347c;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.2s ease, color 0.2s ease;
+}
+
+.existingUsersButton:hover {
+    background: #0d347c;
+    color: #fff;
+}
+
+.existingUsersButton:focus-visible {
+    outline: 2px solid #0d347c;
+    outline-offset: 3px;
+}
+
 .basicSubtitle {
     text-align: center;
     color: #666;
@@ -294,6 +325,12 @@
 
     .basicTitle {
         font-size: 24px;
+    }
+
+    .existingUsersButton {
+        position: static;
+        display: block;
+        margin: 0 0 14px auto;
     }
 
     .basicSubtitle {
