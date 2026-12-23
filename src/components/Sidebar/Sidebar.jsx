@@ -9,9 +9,10 @@ const adminItems = [
   { name: "Units", icon: "▣" }, { name: "Pricing Management", icon: "◇" },
   { name: "Users", icon: "♙" }, { name: "Employees", icon: "♙" },
   { name: "Careers", icon: "▤" }, { name: "KYC Approvals", icon: "✓" },
+  { name: "Bank Approvals", icon: "✓" },
   { name: "Transactions", icon: "◇" }, { name: "Reports", icon: "▥" },
   { name: "Settings", icon: "⚙" }, { name: "Configurations", icon: "⌘" },
-  { name: "Home Configurations", icon: "▧" },
+  { name: "Home Configurations", icon: "▧" }, { name: "Site Statistics", icon: "▲" },
   { name: "Support", icon: <FiMessageCircle aria-hidden="true" /> },
   { name: "Notifications", icon: "♧", notification: 3 }
 ];
@@ -22,6 +23,7 @@ function Sidebar({
   onLogout,
   menuItems = adminItems,
   brand = "Bhoomani Holdings",
+  logoTo = ROUTES.HOME,
   isMobileOpen = false,
   onClose,
   notificationCount,
@@ -31,7 +33,7 @@ function Sidebar({
 
   const handleBrandClick = () => {
     if (onClose) onClose();
-    navigate(ROUTES.HOME);
+    navigate(logoTo);
   };
 
   return (
@@ -51,11 +53,10 @@ function Sidebar({
       >
         <div className="logo">
           <button
+            className="logo-brand"
             type="button"
-            className="logo-home-link"
             onClick={handleBrandClick}
-            aria-label="Go to home page"
-            title="Go to home page"
+            aria-label={`Go to ${brand} dashboard`}
           >
             <img className="logo-image" src={bhoomaniLogo} alt="" />
             <span className="logo-text">{brand}</span>

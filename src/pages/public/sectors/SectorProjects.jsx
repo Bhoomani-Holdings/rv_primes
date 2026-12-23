@@ -1,10 +1,11 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import Header from '../../../components/header/Header';
 import Footer from '../../../components/footer/Footer';
 import { ROUTES } from '../../../routes/routesPath';
 import { getProjects } from '../../../services/dashboardService';
 import { getSectorBySlug, sectors } from './sectorData';
+import { CALL_URL } from '../../../config/contact';
 import './SectorProjects.css';
 
 const hasValue = (value) => value !== null && value !== undefined && value !== '';
@@ -257,10 +258,10 @@ export default function SectorProjects() {
             <div className="sector-state">
               <h3>Coming soon</h3>
               <p>
-                {sector.intro}
+                New-age opportunities under Future Ventures will be listed here as they are announced.
                 Reach out to us to know more.
               </p>
-              <Link to={ROUTES.CONTACT} className="sector-invest-btn sector-link-btn">Contact Us</Link>
+              <a href={CALL_URL} className="sector-invest-btn sector-link-btn">Contact Us</a>
             </div>
           ) : loading ? (
             <p className="sector-state" role="status">Loading projects...</p>

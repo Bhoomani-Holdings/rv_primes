@@ -103,3 +103,11 @@
   .profile-picture-editor { align-items: flex-start; gap: 12px; }
   .profile-picture-frame { width: 76px; height: 76px; flex-basis: 76px; }
 }
+
+.role-profile__summary .profile-picture-editor { flex-direction: column; align-items: center; text-align: center; margin-top: 0; }
+.role-profile__summary .profile-picture-actions { align-items: center; }
+
+@media (max-width: 400px) {
+  .profile-crop-backdrop { padding: 10px; }
+  .profile-crop-dialog { padding: 14px; }
+}

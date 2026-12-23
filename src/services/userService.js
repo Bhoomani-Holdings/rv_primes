@@ -13,7 +13,7 @@ export const checkUserEmail = async (email) => {
   return result.available;
 };
 
-export const createUser = async (basicInfo, addressInfo, credentials) => {
+export const createUser = async (basicInfo, addressInfo, credentials, otpVerificationToken) => {
   const registrationDetails = {
     firstname: basicInfo.firstname,
     lastname: basicInfo.lastname,
@@ -27,10 +27,19 @@ export const createUser = async (basicInfo, addressInfo, credentials) => {
   const response = await fetch(`${API_URL}/users`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ basicInfo: registrationDetails, addressInfo, credentials })
+    body: JSON.stringify({
+      basicInfo: registrationDetails,
+      addressInfo,
+      credentials,
+      otpVerificationToken
+    })
   });
   const result = await response.json();
-  if (!response.ok) throw new Error(result.message || "Unable to save user");
+  if (!response.ok) {
+    const error = new Error(result.message || "Unable to save user");
+    error.code = result.code;
+    throw error;
+  }
   return result;
 };
 
@@ -178,5 +187,15 @@ export const processInvestorPayment = async (userId, payload) => {
   });
   const result = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(result.message || "Unable to process payment");
+  return result;
+};
+
+export const getUserBankAccounts = async (userId) => {
+  const session = JSON.parse(sessionStorage.getItem("adminSession") || sessionStorage.getItem("employeeSession") || "null");
+  const response = await fetch(`${API_URL}/staff/users/${userId}/bank-accounts`, {
+    headers: session?.accessToken ? { Authorization: `Bearer ${session.accessToken}` } : {}
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.message || "Unable to load bank accounts");
   return result;
 };

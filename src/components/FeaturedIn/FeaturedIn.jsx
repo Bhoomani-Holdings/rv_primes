@@ -1,4 +1,3 @@
-import React from 'react';
 import './FeaturedIn.css';
 import economicTimesImg from '../../assets/featured/economic-times.svg';
 import moneycontrolImg from '../../assets/featured/moneycontrol.svg';

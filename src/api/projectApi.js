@@ -3,7 +3,7 @@ export const projectApi = {
   fetchProjects: async () => {
     // implement project list request
   },
-  getProjectById: async (id) => {
+  getProjectById: async (_id) => {
     // implement project details request
   },
 };

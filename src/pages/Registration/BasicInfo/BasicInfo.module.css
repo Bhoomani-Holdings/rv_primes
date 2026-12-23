@@ -1,6 +1,7 @@
 /* BasicInfo.module.css */
 
 .basicContainer {
+    position: relative;
     max-width: 1100px;
     width: 95%;
     margin: 40px auto;
@@ -11,6 +12,32 @@
     box-sizing: border-box;
 }
 
+.existingUsersLink {
+    position: absolute;
+    top: 24px;
+    right: 35px;
+    min-height: 36px;
+    padding: 7px 16px;
+    border: 1px solid #0d347c;
+    border-radius: 20px;
+    background: #fff;
+    color: #0d347c;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.existingUsersLink:hover {
+    background: #0d347c;
+    color: #fff;
+}
+
+.existingUsersLink:focus-visible {
+    outline: 2px solid #0d347c;
+    outline-offset: 3px;
+}
+
 .basicTitle {
     text-align: center;
     color: #0d347c;
@@ -18,37 +45,6 @@
     font-weight: 700;
     margin-bottom: 10px;
     font-family: "Roboto";
-}
-
-.titleRow {
-    position: relative;
-}
-
-.existingUsersButton {
-    position: absolute;
-    top: 0;
-    right: 0;
-    min-height: 34px;
-    padding: 0 18px;
-    border: 1px solid #0d347c;
-    border-radius: 999px;
-    background: #fff;
-    color: #0d347c;
-    font: inherit;
-    font-size: 13px;
-    font-weight: 600;
-    cursor: pointer;
-    transition: background 0.2s ease, color 0.2s ease;
-}
-
-.existingUsersButton:hover {
-    background: #0d347c;
-    color: #fff;
-}
-
-.existingUsersButton:focus-visible {
-    outline: 2px solid #0d347c;
-    outline-offset: 3px;
 }
 
 .basicSubtitle {
@@ -79,6 +75,73 @@
     border-bottom: 1px solid #f1d98c;
     font-family: "Roboto";
     text-align: center;
+}
+
+.addressColumns {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+    padding: 24px;
+}
+
+.addressPanel {
+    min-width: 0;
+    overflow: hidden;
+    border: 1px solid #e3e8f0;
+    border-radius: 12px;
+    background: #fff;
+}
+
+.addressPanelHeader {
+    display: flex;
+    min-height: 58px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 16px;
+    border-bottom: 1px solid #e3e8f0;
+    background: #f7f9fc;
+}
+
+.addressPanelHeader h3 {
+    margin: 0;
+    color: #0d347c;
+    font-size: 18px;
+}
+
+.sameAddressOption {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: #334155;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+}
+
+.sameAddressOption input {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    accent-color: #0d347c;
+}
+
+.addressPanelFields {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+    padding: 18px;
+    min-width: 0;
+    margin: 0;
+    border: 0;
+}
+
+.addressPanelFields :global(input:disabled),
+.addressPanelFields :global(select:disabled),
+.addressPanelFields :global(textarea:disabled) {
+    background: #f3f5f8;
+    color: #596579;
+    cursor: not-allowed;
 }
 
 .basicGrid {
@@ -271,6 +334,11 @@
         padding: 25px;
     }
 
+    .existingUsersLink {
+        top: 16px;
+        right: 25px;
+    }
+
     .basicTitle {
         font-size: 28px;
     }
@@ -288,6 +356,11 @@
         grid-template-columns: 1fr;
         padding: 20px;
         gap: 20px;
+    }
+
+    .addressColumns {
+        grid-template-columns: 1fr;
+        padding: 16px;
     }
 
     .basicGrid :global(.input-group:has(#firstname)),
@@ -319,18 +392,17 @@
     .basicContainer {
         width: 100%;
         margin: 15px;
-        padding: 18px;
+        padding: 64px 18px 18px;
         border-radius: 12px;
+    }
+
+    .existingUsersLink {
+        top: 14px;
+        right: 18px;
     }
 
     .basicTitle {
         font-size: 24px;
-    }
-
-    .existingUsersButton {
-        position: static;
-        display: block;
-        margin: 0 0 14px auto;
     }
 
     .basicSubtitle {
@@ -341,6 +413,15 @@
     .sectionHeader {
         font-size: 20px;
         text-align: center;
+    }
+
+    .addressPanelHeader {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .addressPanelFields {
+        padding: 14px;
     }
 
     .mobileField {
@@ -367,4 +448,41 @@
         width: 100%;
         max-width: 280px;
     }
+}
+
+/* ---------- Existing users button (top right) ---------- */
+.topBar {
+    display: flex;
+    justify-content: flex-end;
+    margin: -10px -10px 10px 0;
+}
+
+.existingUsersBtn {
+    border: 1.5px solid #0d347c;
+    background: #ffffff;
+    color: #0d347c;
+    padding: 9px 20px;
+    border-radius: 999px;
+    font-family: "Roboto";
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.2s ease, color 0.2s ease;
+}
+
+.existingUsersBtn:hover,
+.existingUsersBtn:focus-visible {
+    background: #0d347c;
+    color: #ffffff;
+}
+
+@media (max-width: 768px) {
+    .topBar { margin: -5px -5px 8px 0; }
+    .existingUsersBtn { padding: 8px 16px; font-size: 14px; }
+}
+
+@media (max-width: 480px) {
+    .topBar { margin: 0 0 8px; }
+    .existingUsersBtn { padding: 7px 14px; font-size: 13px; }
 }

@@ -12,7 +12,7 @@ export const criteria = {
         "error": "Pincode must be 6 digits"
     },
     "EMAIL": {
-        "regex": /^\w+([\.-]?\w+)*@\w+([\.-]?\w+)*(\.\w{2,3})+$/,
+        "regex": /^\w+(?:[.-]?\w+)*@\w+(?:[.-]?\w+)*(?:\.[A-Za-z]{2,3})+$/,
         "error": "please enter a valid email address"
 
     },

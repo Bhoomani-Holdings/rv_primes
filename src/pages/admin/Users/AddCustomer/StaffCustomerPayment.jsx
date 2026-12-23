@@ -18,9 +18,7 @@ const normalizeKycStatus = (status) => {
 
 const projectKey = (project) => String(project.id ?? project._id);
 const pricePerUnitOf = (project) =>
-  Number(project?.pricePerUnit) > 0
-    ? Number(project.pricePerUnit)
-    : project && Number(project.totalUnits) > 0 ? Number(project.currentValue) / Number(project.totalUnits) : 0;
+  project && Number(project.totalUnits) > 0 ? Number(project.currentValue) / Number(project.totalUnits) : 0;
 
 const emptyForm = { projectId: "", unit: "", units: "1", paymentMethod: "UPI", notes: "" };
 

@@ -214,6 +214,11 @@
   padding-right: 48px;
 }
 
+.employee-password-field input::-ms-reveal,
+.employee-password-field input::-ms-clear {
+  display: none;
+}
+
 .employee-password-field .login-password-toggle {
   position: absolute;
   top: 0;
@@ -258,15 +263,6 @@
   font-weight: 400;
 }
 
-.employee-document-upload {
-  display: grid;
-  align-content: start;
-  gap: 7px;
-  color: #344054;
-  font-size: 13px;
-  font-weight: 600;
-}
-
 .employee-form .employee-document-upload input[type="file"] {
   height: auto;
   min-height: 0;
@@ -279,65 +275,6 @@
   font-size: 11px;
   font-weight: 400;
   overflow-wrap: anywhere;
-}
-
-.employee-document-preview {
-  display: grid;
-  gap: 8px;
-  padding: 8px;
-  border: 1px solid #d5dce6;
-  border-radius: 6px;
-  background: #fff;
-}
-
-.employee-document-preview a {
-  display: block;
-  overflow: hidden;
-  border-radius: 4px;
-  background: #f1f4f8;
-}
-
-.employee-document-preview img {
-  display: block;
-  width: 100%;
-  height: 120px;
-  object-fit: contain;
-}
-
-.employee-document-preview-meta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-width: 0;
-}
-
-.employee-document-preview-meta small {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: #475467;
-  font-size: 11px;
-}
-
-.employee-document-remove {
-  flex-shrink: 0;
-  padding: 4px 10px;
-  border: 1px solid #f0b4b4;
-  border-radius: 4px;
-  background: #fff5f5;
-  color: #b42318;
-  font: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.employee-document-remove:hover {
-  border-color: #d92d20;
-  background: #fee4e2;
 }
 
 .employee-form-actions {
@@ -357,43 +294,28 @@
   font-weight: 600;
 }
 
-.employees-create-content .employee-image-upload {
-  grid-column: auto;
-}
-
 .employee-image-controls {
   display: flex;
   width: 100%;
-  min-width: 0;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 14px;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
 }
 
 .employee-image-circle {
   display: flex;
-  flex: 0 0 112px;
   flex-direction: column;
   align-items: center;
-  text-align: center;
   gap: 8px;
-  white-space: normal;
+  white-space: nowrap;
 }
 
 .employee-image-actions {
   display: flex;
-  flex: 0 0 76px;
-  min-width: 0;
+  flex: 1;
   flex-direction: column;
   align-items: flex-start;
   gap: 8px;
-}
-
-.employee-image-actions small {
-  color: #71809a;
-  font-size: 11px;
-  font-weight: 400;
-  line-height: 1.35;
 }
 
 .employee-name-field {
@@ -428,20 +350,15 @@
 .employee-form .employee-image-picker {
   position: relative;
   display: inline-flex;
-  width: 72px;
-  min-height: 34px;
+  min-height: 38px;
   align-items: center;
-  justify-content: center;
-  padding: 4px 6px;
+  padding: 0 14px;
   border: 0;
   border-radius: 6px;
   background: #1762df;
   color: #fff;
-  font-size: 13px;
+  font-size: 16px;
   font-weight: 600;
-  line-height: 1.15;
-  text-align: center;
-  white-space: normal;
   gap: 0;
   cursor: pointer;
   margin-top: 41px;
@@ -606,12 +523,12 @@
   }
 
   .employee-image-upload {
-    grid-column: auto;
+    grid-column: 1 / -1;
   }
 
   .employee-image-controls {
-    flex-wrap: nowrap;
-    justify-content: flex-start;
+    flex-wrap: wrap;
+    justify-content: center;
   }
 
   .employee-image-circle {
@@ -619,13 +536,13 @@
   }
 
   .employee-image-actions {
-    flex: 0 0 76px;
-    min-width: 0;
+    flex: 0 1 220px;
+    min-width: 190px;
   }
 
   .employee-form .employee-image-picker {
     flex: 0 0 auto;
-    white-space: normal;
+    white-space: nowrap;
   }
 
   .employee-form .employee-image-picker {
@@ -672,6 +589,7 @@
 
   .employee-image-controls {
     flex-direction: column;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: center;
     gap: 12px;
@@ -737,3 +655,17 @@
     min-width: 1100px;
   }
 }
+
+.employees-id, td.employees-id { color: #155ac7 !important; font-weight: 600; }
+
+.id-chip {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 999px;
+  color: #155ac7;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+.id-chip:hover { background: #e8f0ff; color: #0b3d91; text-decoration: underline; }
+.id-chip:active, .id-chip.is-selected { background: #155ac7; color: #fff; text-decoration: none; box-shadow: 0 0 0 3px rgba(21, 90, 199, 0.25); }

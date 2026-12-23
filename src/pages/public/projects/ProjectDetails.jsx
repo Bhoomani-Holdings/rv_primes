@@ -4,6 +4,7 @@ import Header from '../../../components/header/Header';
 import { ROUTES } from '../../../routes/routesPath';
 import { getProjectById } from '../../../services/dashboardService';
 import { apiAssetUrl } from '../../../config/api';
+import ActiveProjectsIntro from '../../../components/ActiveProjectsIntro/ActiveProjectsIntro';
 import ProjectDetailSections from './ProjectDetailSections';
 import realEstateImg from '../../../assets/ecosystem/real-estate.jpg';
 import farmlandImg from '../../../assets/ecosystem/farmland.jpg';
@@ -34,7 +35,7 @@ const formatPercent = (value, digits = 2) => (hasValue(value)
   ? `${Number(value).toLocaleString('en-IN', { maximumFractionDigits: digits })}%`
   : '—');
 
-export default function ProjectDetails() {
+export default function ProjectDetails({ investorMode = false }) {
   const { projectId } = useParams();
   const navigate = useNavigate();
 
@@ -44,6 +45,7 @@ export default function ProjectDetails() {
   const [activeMedia, setActiveMedia] = useState(0);
   const [brokenPhotos, setBrokenPhotos] = useState({});
   const [unitCount, setUnitCount] = useState(1);
+  const [dismissedIntroProjectId, setDismissedIntroProjectId] = useState(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -108,7 +110,9 @@ export default function ProjectDetails() {
       ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(fullAddress)}`
       : null;
 
-  const handleInvestNow = () => navigate(ROUTES.BASIC_INFO);
+  const handleInvestNow = () => navigate(investorMode
+    ? `${ROUTES.INVESTOR_PAYMENT}?projectId=${encodeURIComponent(projectId)}`
+    : ROUTES.BASIC_INFO);
 
   const goToSection = (id) => {
     document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -117,7 +121,7 @@ export default function ProjectDetails() {
   if (loading) {
     return (
       <>
-        <Header />
+        {!investorMode && <Header />}
         <main className="pd-page"><p className="pd-state" role="status">Loading project details...</p></main>
       </>
     );
@@ -126,12 +130,17 @@ export default function ProjectDetails() {
   if (error || !project) {
     return (
       <>
-        <Header />
+        {!investorMode && <Header />}
         <main className="pd-page">
           <div className="pd-state-card" role="alert">
             <h1>Project not available</h1>
             <p>{error || 'This project could not be loaded.'}</p>
-            <Link to={ROUTES.PROJECTS} className="pd-btn pd-btn-outline">Back to all projects</Link>
+            <Link
+              to={investorMode ? ROUTES.INVESTOR_PROJECTS : ROUTES.PROJECTS}
+              className="pd-btn pd-btn-outline"
+            >
+              Back to all projects
+            </Link>
           </div>
         </main>
       </>
@@ -141,12 +150,14 @@ export default function ProjectDetails() {
 
   return (
     <>
-      <Header />
+      {!investorMode && <Header />}
       <main className="pd-page">
         <nav className="pd-breadcrumb" aria-label="Breadcrumb">
-          <Link to="/">Home</Link>
+          <Link to={investorMode ? ROUTES.INVESTOR : ROUTES.HOME}>
+            {investorMode ? 'Dashboard' : 'Home'}
+          </Link>
           <span aria-hidden="true">/</span>
-          <Link to={ROUTES.PROJECTS}>Projects</Link>
+          <Link to={investorMode ? ROUTES.INVESTOR_PROJECTS : ROUTES.PROJECTS}>Projects</Link>
           <span aria-hidden="true">/</span>
           <span aria-current="page">{name}</span>
         </nav>
@@ -271,11 +282,18 @@ export default function ProjectDetails() {
           fullAddress={fullAddress}
           hasCoordinates={hasCoordinates}
           mapLink={mapLink}
+          photos={photos}
+          videos={videos}
           name={name}
         />
 
       </main>
-
+        {!investorMode && dismissedIntroProjectId !== projectId && (
+          <ActiveProjectsIntro
+            showExploreAction={false}
+            onClose={() => setDismissedIntroProjectId(projectId)}
+          />
+        )}
     </>
   );
 }

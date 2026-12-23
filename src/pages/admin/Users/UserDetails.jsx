@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ROUTES } from "../../../routes/routesPath";
+import BankAccountsTable from "../../../components/BankAccounts/BankAccountsTable";
 import {
   getUsers,
+  getUserBankAccounts,
   markUserBasicDetailsViewed,
   updateStaffUser,
   updateUserApprovalStatus
@@ -112,6 +114,8 @@ function DetailSection({ title, fields, editing, onChange, actions }) {
 export default function UserDetails({ userId, basePath = ROUTES.ADMIN_USERS, canEditUser = false } = {}) {
   const navigate = useNavigate();
   const [user, setUser] = useState(null);
+  const [bankAccounts, setBankAccounts] = useState(null);
+  const [bankError, setBankError] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [statusError, setStatusError] = useState("");
@@ -184,6 +188,10 @@ export default function UserDetails({ userId, basePath = ROUTES.ADMIN_USERS, can
       console.error("Unable to mark investor application as viewed:", viewError);
     });
 
+    getUserBankAccounts(userId)
+      .then((accounts) => { if (!cancelled) setBankAccounts(accounts); })
+      .catch((bankLoadError) => { if (!cancelled) setBankError(bankLoadError.message); });
+
     getUsers()
       .then((users) => {
         if (!cancelled) {
@@ -210,8 +218,6 @@ export default function UserDetails({ userId, basePath = ROUTES.ADMIN_USERS, can
   const values = isEditing ? draft : user;
   const nominee = isEditing ? draft.nomineeDetails : user.nomineeDetails || {};
   const bank = isEditing ? draft.bankDetails : user.bankDetails || {};
-  const normalizedApprovalStatus = String(user.approvalStatus || "").toLowerCase();
-  const isApprovalFinalized = ["approved", "accept", "rejected", "reject"].includes(normalizedApprovalStatus);
 
   return (
     <section className="user-details-content">
@@ -335,7 +341,18 @@ export default function UserDetails({ userId, basePath = ROUTES.ADMIN_USERS, can
         </section>
       </form>
 
-      {!isEditing && !isApprovalFinalized && <div className="user-approval-actions">
+      <section className="user-detail-section">
+        <h2>Investor Bank Accounts</h2>
+        {bankError ? (
+          <p className="user-details-error" role="alert">{bankError}</p>
+        ) : bankAccounts === null ? (
+          <p role="status">Loading bank accounts...</p>
+        ) : (
+          <BankAccountsTable accounts={bankAccounts} />
+        )}
+      </section>
+
+      {!isEditing && <div className="user-approval-actions">
         <button
           className="user-approval-button user-approval-button-reject"
           type="button"
@@ -353,7 +370,7 @@ export default function UserDetails({ userId, basePath = ROUTES.ADMIN_USERS, can
           Approve
         </button>
       </div>}
-      {!isApprovalFinalized && pendingApprovalStatus && (
+      {pendingApprovalStatus && (
         <div
           className="user-approval-confirm-backdrop"
           role="presentation"

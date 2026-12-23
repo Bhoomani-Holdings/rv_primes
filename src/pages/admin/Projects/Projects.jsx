@@ -231,6 +231,8 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [photos, setPhotos] = useState([]);
+  const [galleryMediaFiles, setGalleryMediaFiles] = useState({});
+  const [vaultDocumentFiles, setVaultDocumentFiles] = useState({});
   const [photoReplacements, setPhotoReplacements] = useState({});
   const [photoRemovals, setPhotoRemovals] = useState(new Set());
   const [unavailablePhotoIndexes, setUnavailablePhotoIndexes] = useState(new Set());
@@ -239,6 +241,7 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
   const [projectDocument, setProjectDocument] = useState(null);
   const [deleteProjectDocument, setDeleteProjectDocument] = useState(false);
   const [mediaError, setMediaError] = useState("");
+  const [documentError, setDocumentError] = useState("");
   const previewUrls = useRef(new Set());
 
   useEffect(() => {
@@ -272,6 +275,8 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
       setForm(emptyForm);
       setProjectSetup(createEmptyProjectSetup());
       setPhotos([]);
+      setGalleryMediaFiles({});
+      setVaultDocumentFiles({});
       setVideos([]);
       setPhotoReplacements({});
       setPhotoRemovals(new Set());
@@ -280,6 +285,7 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
       setProjectDocument(null);
       setDeleteProjectDocument(false);
       setError("");
+      setDocumentError("");
       return;
     }
     if (mode !== "edit" || projectsLoading) return;
@@ -307,6 +313,8 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
     });
     setProjectSetup(createProjectSetupFromProject(project));
     setPhotos([]);
+    setGalleryMediaFiles({});
+    setVaultDocumentFiles({});
     setVideos([]);
     setPhotoReplacements({});
     setPhotoRemovals(new Set());
@@ -315,6 +323,7 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
     setProjectDocument(null);
     setDeleteProjectDocument(false);
     setMediaError("");
+    setDocumentError("");
   }, [mode, projectId, projects, projectsLoading]);
 
   useEffect(() => () => {
@@ -409,6 +418,101 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
     if (isPhoto) setPhotos((current) => [...current, ...nextMedia]);
     else setVideos((current) => [...current, ...nextMedia]);
     setMediaError(nextError);
+  };
+
+  const selectGalleryMedia = (event, index) => {
+    const file = event.target.files?.[0] || null;
+    event.target.value = "";
+    if (!file) return;
+
+    const type = projectSetup.mediaGallery[index]?.type;
+    const isImage = type === "Image";
+    const allowedExtensions = isImage ? ["jpg", "jpeg", "png", "webp"] : ["mp4", "webm", "mov"];
+    const extension = file.name.split(".").pop()?.toLowerCase();
+    const maxSize = isImage ? 5 * 1024 * 1024 : 50 * 1024 * 1024;
+    if (!allowedExtensions.includes(extension)) {
+      setMediaError(isImage
+        ? "Unsupported image format. Use JPG, JPEG, PNG, or WEBP."
+        : "Unsupported video format. Use MP4, WEBM, or MOV.");
+      return;
+    }
+    if (file.size > maxSize) {
+      setMediaError(isImage ? "Image size must be less than 5 MB." : "Video size must be less than 50 MB.");
+      return;
+    }
+
+    setGalleryMediaFiles((current) => ({ ...current, [index]: file }));
+    setProjectSetup((current) => ({
+      ...current,
+      mediaGallery: current.mediaGallery.map((item, itemIndex) => (
+        itemIndex === index && !item.title.trim() ? { ...item, title: file.name } : item
+      ))
+    }));
+    setMediaError("");
+  };
+
+  const clearGalleryMedia = (index) => {
+    setGalleryMediaFiles((current) => {
+      const next = { ...current };
+      delete next[index];
+      return next;
+    });
+  };
+
+  const removeGalleryMedia = (index) => {
+    setGalleryMediaFiles((current) => Object.fromEntries(
+      Object.entries(current)
+        .filter(([mediaIndex]) => Number(mediaIndex) !== index)
+        .map(([mediaIndex, file]) => [Number(mediaIndex) > index ? Number(mediaIndex) - 1 : Number(mediaIndex), file])
+    ));
+  };
+
+  const selectVaultDocument = (event, index) => {
+    const file = event.target.files?.[0] || null;
+    event.target.value = "";
+    if (!file) return;
+
+    if (projectSetup.documentsVault[index]?.type !== "PDF / Document") {
+      setDocumentError("Choose PDF / Document as the document type before browsing for a file.");
+      return;
+    }
+
+    const extension = file.name.split(".").pop()?.toLowerCase();
+    if (!["pdf", "doc", "docx"].includes(extension)) {
+      setDocumentError("Unsupported document format. Use PDF, DOC, or DOCX.");
+      return;
+    }
+    if (file.size > 20 * 1024 * 1024) {
+      setDocumentError("Project document size must be less than 20 MB.");
+      return;
+    }
+
+    setVaultDocumentFiles((current) => ({ ...current, [index]: file }));
+    setProjectSetup((current) => ({
+      ...current,
+      documentsVault: current.documentsVault.map((item, itemIndex) => (
+        itemIndex === index && !item.title.trim() ? { ...item, title: file.name } : item
+      ))
+    }));
+    setDocumentError("");
+  };
+
+  const clearVaultDocument = (index) => {
+    setVaultDocumentFiles((current) => {
+      const next = { ...current };
+      delete next[index];
+      return next;
+    });
+    setDocumentError("");
+  };
+
+  const removeVaultDocument = (index) => {
+    setVaultDocumentFiles((current) => Object.fromEntries(
+      Object.entries(current)
+        .filter(([documentIndex]) => Number(documentIndex) !== index)
+        .map(([documentIndex, file]) => [Number(documentIndex) > index ? Number(documentIndex) - 1 : Number(documentIndex), file])
+    ));
+    setDocumentError("");
   };
 
   const removeMedia = (mediaType, key) => {
@@ -513,6 +617,29 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
           latitude: form.latitude === "" ? null : Number(form.latitude),
           longitude: form.longitude === "" ? null : Number(form.longitude)
         };
+      const galleryUploads = Object.entries(galleryMediaFiles).map(([mediaIndex, file]) => {
+        const rowIndex = Number(mediaIndex);
+        const item = projectSetup.mediaGallery[rowIndex];
+        const index = projectSetup.mediaGallery
+          .slice(0, rowIndex + 1)
+          .filter((row, sourceIndex) => row.title.trim() || row.url.trim() || galleryMediaFiles[sourceIndex])
+          .length - 1;
+        return { file, index, type: item?.type };
+      });
+      const galleryPhotos = galleryUploads
+        .filter(({ type }) => type === "Image")
+        .map(({ file, index }) => ({ file, index }));
+      const galleryVideos = galleryUploads
+        .filter(({ type }) => type === "Video")
+        .map(({ file, index }) => ({ file, index }));
+      const vaultDocuments = Object.entries(vaultDocumentFiles).map(([documentIndex, file]) => {
+        const rowIndex = Number(documentIndex);
+        const index = projectSetup.documentsVault
+          .slice(0, rowIndex + 1)
+          .filter((row, sourceIndex) => row.title.trim() || row.url.trim() || vaultDocumentFiles[sourceIndex])
+          .length - 1;
+        return { file, index };
+      });
       if (mode === "edit") {
         const replacements = Object.entries(photoReplacements).map(([index, replacement]) => ({
           index: Number(index),
@@ -527,7 +654,10 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
           deleteProjectDocument,
           photos.map(({ file }) => file),
           [...photoRemovals],
-          [...videoRemovals]
+          [...videoRemovals],
+          galleryPhotos,
+          galleryVideos,
+          vaultDocuments
         );
         onProjectUpdated(result);
       } else {
@@ -535,13 +665,18 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
           project,
           photos: photos.map(({ file }) => file),
           videos: videos.map(({ file }) => file),
-          projectDocument
+          projectDocument,
+          galleryPhotos,
+          galleryVideos,
+          vaultDocuments
         });
         onProjectCreated(result);
         setProjects((current) => [...current, result.project]);
       }
       setForm(emptyForm);
       setProjectSetup(createEmptyProjectSetup());
+      setGalleryMediaFiles({});
+      setVaultDocumentFiles({});
       [...photos, ...videos].forEach(({ previewUrl }) => {
         URL.revokeObjectURL(previewUrl);
         previewUrls.current.delete(previewUrl);
@@ -554,6 +689,7 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
       setPhotoRemovals(new Set());
       setVideoRemovals(new Set());
       setMediaError("");
+      setDocumentError("");
       navigate(basePath);
     } catch (submitError) {
       setError(submitError.message || "Unable to save project");
@@ -592,6 +728,15 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
               isEditing={mode === "edit"}
               form={form}
               projectSetup={projectSetup}
+              galleryMediaFiles={galleryMediaFiles}
+              vaultDocumentFiles={vaultDocumentFiles}
+              selectGalleryMedia={selectGalleryMedia}
+              selectVaultDocument={selectVaultDocument}
+              clearGalleryMedia={clearGalleryMedia}
+              clearVaultDocument={clearVaultDocument}
+              removeGalleryMedia={removeGalleryMedia}
+              removeVaultDocument={removeVaultDocument}
+              documentError={documentError}
               setProjectSetup={setProjectSetup}
               setForm={setForm}
               updateField={updateField}

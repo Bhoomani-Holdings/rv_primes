@@ -83,7 +83,7 @@ export default function AdminConfigurations({ accessToken }) {
       setShowForm(false);
       setLoadError("");
     } catch (error) {
-      setFormError(error.message || "Unable to save the configuration.");
+      setFormError(error.message || "Unable to save the WhatsApp configuration.");
     } finally {
       setSaving(false);
     }
@@ -94,22 +94,9 @@ export default function AdminConfigurations({ accessToken }) {
       <div className="admin-configurations-card">
         <header className="admin-configurations-heading">
           <div>
-            {showForm && (
-              <button
-                className="admin-configurations-back-link"
-                type="button"
-                disabled={saving}
-                onClick={() => {
-                  setShowForm(false);
-                  setFormError("");
-                }}
-              >
-                ← Back to Configurations
-              </button>
-            )}
             <p>ADMIN SETTINGS</p>
-            <h1>{showForm ? "Add Configuration" : "Configurations"}</h1>
-            <span>{showForm ? "Add an integration or application setting." : "Manage application configurations and integrations."}</span>
+            <h1>{showForm ? "Add WhatsApp Configuration" : "Configurations"}</h1>
+            <span>Manage Meta WhatsApp Cloud API credentials for sending messages.</span>
           </div>
           {!showForm && (
             <button
@@ -153,7 +140,7 @@ export default function AdminConfigurations({ accessToken }) {
               required
             />
 
-            <label htmlFor="whatsapp-business-account-id">Business Account ID <span>(optional)</span></label>
+            <label htmlFor="whatsapp-business-account-id">WhatsApp Business Account ID <span>(optional)</span></label>
             <input
               id="whatsapp-business-account-id"
               name="businessAccountId"
@@ -172,7 +159,7 @@ export default function AdminConfigurations({ accessToken }) {
               inputMode="numeric"
               value={form.phoneNumberId}
               onChange={handleChange}
-              placeholder="Cloud API phone number ID"
+              placeholder="WhatsApp Cloud API phone number ID"
               required
             />
 
@@ -184,18 +171,29 @@ export default function AdminConfigurations({ accessToken }) {
               autoComplete="new-password"
               value={form.accessToken}
               onChange={handleChange}
-              placeholder="System user access token"
+              placeholder="Meta system user access token"
               required
             />
             <small className="admin-configurations-help">
               The token is encrypted before it is saved and is never shown in the configuration list.
             </small>
 
-            <label htmlFor="whatsapp-api-endpoint">API Endpoint</label>
+            <label htmlFor="whatsapp-api-endpoint">Messages API Endpoint</label>
             <input id="whatsapp-api-endpoint" type="text" value={endpoint} readOnly />
 
             {formError && <p className="admin-configurations-error" role="alert">{formError}</p>}
             <div className="admin-configurations-actions">
+              <button
+                type="button"
+                className="admin-configurations-cancel"
+                disabled={saving}
+                onClick={() => {
+                  setShowForm(false);
+                  setFormError("");
+                }}
+              >
+                Cancel
+              </button>
               <button type="submit" disabled={saving}>
                 {saving ? "Saving..." : "Save Configuration"}
               </button>
@@ -207,7 +205,7 @@ export default function AdminConfigurations({ accessToken }) {
             {loading ? (
               <p className="admin-configurations-state" role="status">Loading configurations...</p>
             ) : configurations.length === 0 ? (
-              <p className="admin-configurations-state">No configurations have been added.</p>
+              <p className="admin-configurations-state">No WhatsApp configurations have been added.</p>
             ) : (
               <div className="admin-configurations-table-wrapper">
                 <table className="admin-configurations-table">

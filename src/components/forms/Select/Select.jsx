@@ -1,8 +1,7 @@
-import React from 'react'
 import './Select.css'
 
 export const Select = ({
-    label, name, value, error, handleChange, options=[], values, autoComplete, validationRules = []
+    label, name, value, error, handleChange, options=[],  autoComplete, validationRules = []
 }) => {
     const isRequired = validationRules.includes("REQUIRED")
 

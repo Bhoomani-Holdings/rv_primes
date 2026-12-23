@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from "react";
+import { useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 import { ROUTES } from "../../../routes/routesPath";
 import styles from "./AboutUs.module.css";
@@ -206,7 +206,7 @@ export default function AboutUs() {
             <h2 className={styles.title}>From Opportunity <em>to Participation</em></h2>
           </Reveal>
           <div className={styles.zig}>
-            {approach.map((a, i) => (
+            {approach.map((a) => (
               <Reveal key={a.num} className={styles.zStep}>
                 <span className={styles.zNode}>{a.num}</span>
                 <div className={styles.zCard}>

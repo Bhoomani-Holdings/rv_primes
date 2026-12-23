@@ -164,6 +164,15 @@ function ProjectCreateForm({
   isEditing = false,
   form,
   projectSetup,
+  galleryMediaFiles,
+  vaultDocumentFiles,
+  selectGalleryMedia,
+  selectVaultDocument,
+  clearGalleryMedia,
+  clearVaultDocument,
+  removeGalleryMedia,
+  removeVaultDocument,
+  documentError,
   setProjectSetup,
   setForm,
   updateField,
@@ -274,28 +283,18 @@ function ProjectCreateForm({
 
   const applyPreset = (presetKey) => {
     const preset = presets[presetKey];
-    const presetCurrentValue = asNumber(preset.setup.baseValue) *
-      (1 + asNumber(preset.setup.platformMarginPct) / 100);
     setFieldErrors({});
-    setProjectSetup({
-      ...createEmptyProjectSetup(),
-      ...preset.setup,
-      currentValue: String(presetCurrentValue)
-    });
+    setProjectSetup((current) => ({
+      ...current,
+      dealType: preset.setup.dealType,
+      sector: preset.setup.sector
+    }));
     setForm((current) => ({
       ...current,
-      ...preset.form,
       category: preset.setup.sector === "Agriculture" ? "Farmland"
         : preset.setup.sector === "Residential" ? "Real Estate"
           : preset.setup.sector === "Solar" ? "Energy" : "Commercial",
-      projectType: preset.setup.dealType === "Revenue Lease" ? "Leasing" : "Ownership",
-      status: "Active",
-      totalUnits: "",
-      soldUnits: "0",
-      initialValue: preset.setup.baseValue,
-      currentValue: String(presetCurrentValue),
-      expectedROI: "",
-      tenure: preset.setup.tenureYears
+      projectType: preset.setup.dealType === "Revenue Lease" ? "Leasing" : "Ownership"
     }));
   };
 
@@ -315,6 +314,14 @@ function ProjectCreateForm({
 
   const handleValidatedSubmit = (event) => {
     event.preventDefault();
+    if (documentError) {
+      event.currentTarget.querySelector(".project-create-document-error")?.scrollIntoView({
+        behavior: "smooth",
+        block: "center"
+      });
+      return;
+    }
+
     const errors = {};
     const addError = (key, message) => { errors[key] = message; };
     const finiteNumber = (value) => value !== "" && Number.isFinite(Number(value));
@@ -406,10 +413,16 @@ function ProjectCreateForm({
     };
     if (!isValidUrl(setup.googleMapsUrl)) addError("googleMapsUrl", "Enter a valid http or https link.");
     setup.mediaGallery.forEach((item, index) => {
-      if (!isValidUrl(item.url)) addError(`mediaGallery.${index}.url`, "Enter a valid http or https link.");
+      const isUploadedMediaPath = item.url.startsWith("/uploads/") && !item.url.includes("..");
+      if (!galleryMediaFiles[index] && !isUploadedMediaPath && !isValidUrl(item.url)) {
+        addError(`mediaGallery.${index}.url`, "Enter a valid http or https link.");
+      }
     });
     setup.documentsVault.forEach((item, index) => {
-      if (!isValidUrl(item.url)) addError(`documentsVault.${index}.url`, "Enter a valid http or https link.");
+      const isUploadedDocumentPath = item.url.startsWith("/uploads/") && !item.url.includes("..");
+      if (!vaultDocumentFiles[index] && !isUploadedDocumentPath && !isValidUrl(item.url)) {
+        addError(`documentsVault.${index}.url`, "Enter a valid http or https link.");
+      }
     });
 
     setFieldErrors(errors);
@@ -653,21 +666,45 @@ function ProjectCreateForm({
                       <input value={item.title} onChange={(event) => updateList("mediaGallery", index, "title", event.target.value)} />
                     </label>
                     <label>Media Type
-                      <select value={item.type} onChange={(event) => updateList("mediaGallery", index, "type", event.target.value)}>
+                      <select value={item.type} onChange={(event) => {
+                        clearGalleryMedia(index);
+                        updateList("mediaGallery", index, "type", event.target.value);
+                      }}>
                         {["Image", "Video", "YouTube Link"].map((type) => <option key={type}>{type}</option>)}
                       </select>
                     </label>
-                    <label>Media URL
+                    <label>{item.type === "YouTube Link" ? "Media URL" : "Media URL or Browse File"}
                       <input
-                        type="url"
+                        type="text"
+                        inputMode="url"
                         value={item.url}
                         onChange={(event) => updateList("mediaGallery", index, "url", event.target.value)}
                         placeholder="https://"
                         {...validationProps(`mediaGallery.${index}.url`)}
                       />
                       {renderFieldError(`mediaGallery.${index}.url`)}
+                      {item.type !== "YouTube Link" && (
+                        <>
+                          <input
+                            className="project-create-gallery-file"
+                            type="file"
+                            accept={item.type === "Image" ? ".jpg,.jpeg,.png,.webp" : ".mp4,.webm,.mov"}
+                            onChange={(event) => selectGalleryMedia(event, index)}
+                            aria-label={`Browse ${item.type.toLowerCase()} file for media row ${index + 1}`}
+                          />
+                          {galleryMediaFiles[index] && (
+                            <span className="project-create-gallery-file-name">
+                              {galleryMediaFiles[index].name}
+                              <button type="button" onClick={() => clearGalleryMedia(index)}>Clear file</button>
+                            </span>
+                          )}
+                        </>
+                      )}
                     </label>
-                    <button type="button" className="project-create-remove-row" onClick={() => removeListItem("mediaGallery", index)} aria-label={`Remove media row ${index + 1}`}>×</button>
+                    <button type="button" className="project-create-remove-row" onClick={() => {
+                      removeGalleryMedia(index);
+                      removeListItem("mediaGallery", index);
+                    }} aria-label={`Remove media row ${index + 1}`}>×</button>
                   </div>
                 ))}
               </div>
@@ -787,7 +824,10 @@ function ProjectCreateForm({
                         <input value={item.title} onChange={(event) => updateList("documentsVault", index, "title", event.target.value)} />
                       </label>
                       <label>Document Type
-                        <select value={item.type} onChange={(event) => updateList("documentsVault", index, "type", event.target.value)}>
+                        <select value={item.type} onChange={(event) => {
+                          clearVaultDocument(index);
+                          updateList("documentsVault", index, "type", event.target.value);
+                        }}>
                           {["PDF / Document", "External Link"].map((type) => <option key={type}>{type}</option>)}
                         </select>
                       </label>
@@ -800,13 +840,38 @@ function ProjectCreateForm({
                     <div className="project-create-grid project-create-grid-two">
                       <label>Document URL or File Path
                         <input
-                          type="url"
+                          type="text"
+                          inputMode="url"
                           value={item.url}
                           onChange={(event) => updateList("documentsVault", index, "url", event.target.value)}
                           placeholder="https://"
                           {...validationProps(`documentsVault.${index}.url`)}
                         />
                         {renderFieldError(`documentsVault.${index}.url`)}
+                        {item.type === "PDF / Document" && (
+                          <>
+                            <input
+                              className="project-create-gallery-file"
+                              type="file"
+                              accept=".pdf,.doc,.docx"
+                              onChange={(event) => {
+                                selectVaultDocument(event, index);
+                                clearFieldError(`documentsVault.${index}.url`);
+                              }}
+                              aria-label={`Browse document file for row ${index + 1}`}
+                            />
+                            {vaultDocumentFiles[index] && (
+                              <span className="project-create-gallery-file-name">
+                                {vaultDocumentFiles[index].name}
+                                <button type="button" onClick={(event) => {
+                                  event.preventDefault();
+                                  event.stopPropagation();
+                                  clearVaultDocument(index);
+                                }}>Clear file</button>
+                              </span>
+                            )}
+                          </>
+                        )}
                       </label>
                       <label>Visibility
                         <select value={item.visibility} onChange={(event) => updateList("documentsVault", index, "visibility", event.target.value)}>
@@ -815,10 +880,14 @@ function ProjectCreateForm({
                         </select>
                       </label>
                     </div>
-                    <button type="button" className="project-create-remove-row" onClick={() => removeListItem("documentsVault", index)} aria-label={`Remove document ${index + 1}`}>Remove document</button>
+                    <button type="button" className="project-create-remove-row" onClick={() => {
+                      removeVaultDocument(index);
+                      removeListItem("documentsVault", index);
+                    }} aria-label={`Remove document ${index + 1}`}>Remove document</button>
                   </div>
                 ))}
               </div>
+              {documentError && <p className="project-form-error project-create-document-error" role="alert">{documentError}</p>}
               <p className="project-create-note">Public documents appear to all visitors. Login/KYC Required documents remain restricted until investor KYC is approved.</p>
 
               <details className="project-create-existing-details">
