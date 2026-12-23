@@ -1,4 +1,7 @@
-const configuredOrigin = import.meta.env.VITE_API_BASE_URL || "http://localhost:5000";
+const defaultOrigin = import.meta.env.DEV
+  ? "http://localhost:5000"
+  : "https://rv-primes-backend.onrender.com";
+const configuredOrigin = import.meta.env.VITE_API_BASE_URL || defaultOrigin;
 
 export const API_ORIGIN = configuredOrigin.replace(/\/+$/, "");
 export const API_URL = `${API_ORIGIN}/api`;
