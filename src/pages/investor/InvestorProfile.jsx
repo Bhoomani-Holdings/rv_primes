@@ -2,6 +2,7 @@ import { useState } from "react";
 import ProfilePictureUpload from "../../components/ProfilePictureUpload";
 import { uploadInvestorProfilePicture } from "../../services/investorService";
 import RoleProfile from "../../components/RoleProfile/RoleProfile";
+import ChangePassword from "../../components/ChangePassword/ChangePassword";
 import BankAccounts from "../../components/BankAccounts/BankAccounts";
 
 const readInvestorSession = () => {
@@ -69,7 +70,7 @@ export default function InvestorProfile() {
           { label: "Member since", value: investor.createdAt ? new Date(investor.createdAt).toLocaleDateString() : "—" },
         ]}
         sections={sections}
-        extra={<BankAccounts />}
+        extra={<><ChangePassword /><BankAccounts /></>}
       />
     </main>
   );

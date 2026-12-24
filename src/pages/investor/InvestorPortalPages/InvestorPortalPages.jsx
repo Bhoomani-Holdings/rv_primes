@@ -10,7 +10,8 @@ import {
   FiFileText,
   FiHelpCircle,
   FiRefreshCw,
-  FiSend
+  FiSend,
+  FiPhoneCall
 } from "react-icons/fi";
 import { RiWallet3Line } from "react-icons/ri";
 import { useNavigate } from "react-router-dom";
@@ -19,6 +20,7 @@ import { apiAssetUrl } from "../../../config/api";
 import {
   createInvestorSupportTicket,
   sendInvestorSupportMessage,
+  requestInvestorCall,
   getInvestorDocuments,
   getInvestorEarnings,
   getInvestorNotifications,
@@ -29,6 +31,7 @@ import {
   markInvestorNotificationsRead
 } from "../../../services/investorService";
 import DocumentTemplate from "../../../components/DocumentTemplate/DocumentTemplate";
+import SupportTicket from "../../../components/SupportTicket/SupportTicket";
 import "./InvestorPortalPages.css";
 
 const pageDetails = {
@@ -170,6 +173,8 @@ function InvestorPortalPage({ page }) {
   const [supportFiles, setSupportFiles] = useState([]);
   const [supportReplies, setSupportReplies] = useState({});
   const [replyFiles, setReplyFiles] = useState({});
+  const [openTicketId, setOpenTicketId] = useState("");
+  const [callNotice, setCallNotice] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -236,6 +241,22 @@ function InvestorPortalPage({ page }) {
       setReloadKey((key) => key + 1);
     } catch (actionFailure) {
       setActionError(actionFailure.message || "Unable to submit support request.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCallRequest = async () => {
+    setBusy(true);
+    setActionError("");
+    setCallNotice("");
+    try {
+      await requestInvestorCall({ subject: supportForm.subject, message: supportForm.message });
+      setSupportForm({ subject: "", category: "Other", message: "" });
+      setCallNotice("Call request sent. Our team will call you.");
+      setReloadKey((key) => key + 1);
+    } catch (actionFailure) {
+      setActionError(actionFailure.message || "Unable to send your call request.");
     } finally {
       setBusy(false);
     }
@@ -473,7 +494,11 @@ function InvestorPortalPage({ page }) {
               <label>Message<textarea required minLength={5} maxLength={2000} rows={5} value={supportForm.message} onChange={(event) => setSupportForm({ ...supportForm, message: event.target.value })} /></label>
               <label>Attach files (up to 3, 10 MB each)<input type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx,.txt" onChange={(event) => setSupportFiles(Array.from(event.target.files || []).slice(0, 3))} /></label>
               {supportFiles.length > 0 && <small>{supportFiles.map((file) => file.name).join(", ")}</small>}
-              <button className="investor-portal__button" type="submit" disabled={busy}><FiSend aria-hidden="true" />{busy ? "Submitting…" : "Submit request"}</button>
+              <div className="investor-portal__support-actions">
+                <button className="investor-portal__button" type="submit" disabled={busy}><FiSend aria-hidden="true" />{busy ? "Please wait…" : "Submit request"}</button>
+                <button className="investor-portal__button investor-portal__button--call" type="button" disabled={busy} onClick={handleCallRequest}><FiPhoneCall aria-hidden="true" />Request call</button>
+              </div>
+              {callNotice && <p className="investor-portal__call-notice" role="status">{callNotice}</p>}
             </form>
           </section>
           <section className="investor-portal__panel">
@@ -482,9 +507,18 @@ function InvestorPortalPage({ page }) {
               ? <div className="investor-portal__empty">You have not submitted any support requests.</div>
               : <div className="investor-portal__ticket-list">
                 {data.tickets.map((ticket) => (
-                  <article className="investor-portal__ticket" key={ticket._id}>
-                    <div><span>{ticket.category}</span><span className={`investor-portal__status investor-portal__status--${String(ticket.status).toLowerCase().replace(/\s+/g, "-")}`}>{ticket.status}</span></div>
-                    <h3>{ticket.subject}</h3><p>{ticket.message}</p><small>{formatDate(ticket.createdAt)}</small>
+                  <SupportTicket
+                    key={ticket._id}
+                    id={ticket._id}
+                    name={ticket.investorName}
+                    subject={ticket.subject}
+                    status={ticket.status}
+                    isCall={ticket.type === "call"}
+                    isOpen={openTicketId === ticket._id}
+                    onToggle={() => setOpenTicketId(openTicketId === ticket._id ? "" : ticket._id)}
+                  >
+                    <p>{ticket.category}, {formatDate(ticket.createdAt)}</p>
+                    {!ticket.messages?.length && <p>{ticket.message}</p>}
                     <div className="support-conversation">
                       <strong>Conversation</strong>
                       {(ticket.messages || []).map((item) => <div className={`support-message ${item.senderRole === "investor" ? "is-mine" : ""}`} key={item.id || item.createdAt}><b>{item.senderName || item.senderRole}</b><p>{item.message}</p><small>{formatDate(item.createdAt)}</small>{(item.attachments || []).map((file) => <a key={file.url} href={apiAssetUrl(file.url)} target="_blank" rel="noreferrer">{file.name}</a>)}</div>)}
@@ -494,7 +528,7 @@ function InvestorPortalPage({ page }) {
                         <button className="investor-portal__button" type="submit" disabled={busy}><FiSend />Send reply</button>
                       </form>
                     </div>
-                  </article>
+                  </SupportTicket>
                 ))}
               </div>}
           </section>

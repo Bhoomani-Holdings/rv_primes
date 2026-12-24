@@ -319,6 +319,16 @@ function AppRoutes() {
         />
 
         <Route
+          path="bank-approvals"
+          element={<AdminDashboard initialPage="Bank Approvals" />}
+        />
+
+        <Route
+          path="transactions"
+          element={<AdminDashboard initialPage="Transactions" />}
+        />
+
+        <Route
           path="settings"
           element={<AdminDashboard initialPage="Settings" />}
         />

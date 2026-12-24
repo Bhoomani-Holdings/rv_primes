@@ -4,7 +4,7 @@ import "./RecentTransactions.css";
 
 const REFRESH_MS = 10000;
 
-function RecentTransactions({ accessToken }) {
+function RecentTransactions({ accessToken, onViewAll }) {
   const [transactions, setTransactions] = useState(null);
   const [error, setError] = useState("");
   const [showAll, setShowAll] = useState(false);
@@ -40,7 +40,12 @@ function RecentTransactions({ accessToken }) {
 
   return (
     <div className="dashboard-card transactions-card">
-      <h3>Recent Transactions</h3>
+      <div className="transactions-card__header">
+        <h3>Recent Transactions</h3>
+        {onViewAll && (
+          <button type="button" className="view-link transactions-card__view-all" onClick={onViewAll}>View All</button>
+        )}
+      </div>
       {error && <p role="alert">{error}</p>}
       {!transactions && !error && <p>Loading transactions…</p>}
       {transactions?.length === 0 && <p>No investments yet.</p>}
@@ -63,7 +68,7 @@ function RecentTransactions({ accessToken }) {
           ))}
         </ul>
       )}
-      {transactions?.length > 5 && (
+      {!onViewAll && transactions?.length > 5 && (
         <button type="button" className="view-link" onClick={() => setShowAll((value) => !value)}>
           {showAll ? "Show Less" : "View All Transactions"}
         </button>

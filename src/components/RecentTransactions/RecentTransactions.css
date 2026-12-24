@@ -4,3 +4,6 @@
 .transactions-list li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 12px; padding: 10px 0; border-bottom: 1px solid #e1e5eb; }
 .transactions-list li > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
 .transactions-list .transactions-list__end { align-items: flex-end; margin-left: auto; }
+.transactions-card__header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.transactions-card__header h3 { min-width: 0; }
+.transactions-card__header .transactions-card__view-all { margin: 0 0 0 auto; padding: 6px 0 6px 8px; white-space: nowrap; }

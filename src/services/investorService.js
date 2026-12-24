@@ -43,6 +43,9 @@ export const getInvestorSupportTickets = () => request("/investor/support");
 export const createInvestorSupportTicket = (ticket) => request("/investor/support", {
   method: "POST", body: ticket instanceof FormData ? ticket : JSON.stringify(ticket)
 });
+export const requestInvestorCall = (details) => request("/investor/support/call-request", {
+  method: "POST", body: JSON.stringify(details)
+});
 export const sendInvestorSupportMessage = (ticketId, message, files) => {
   const form = new FormData(); form.append("message", message || "");
   [...files].forEach((file) => form.append("attachments", file));
@@ -54,6 +57,9 @@ export const uploadInvestorProfilePicture = (file) => {
   form.append("profilePicture", file);
   return request("/investor/profile-picture", { method: "POST", body: form });
 };
+
+export const changeInvestorPassword = (details) =>
+  request("/investor/change-password", { method: "POST", body: JSON.stringify(details) });
 
 export const getInvestorAccessStatus = () => request("/investor/access-status");
 export const processInvestorSelfPayment = (payload) => request("/investor/process-payment", {

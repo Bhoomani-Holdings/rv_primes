@@ -33,6 +33,8 @@ import InvestorSupportRequests from "../Support/InvestorSupportRequests";
 import StaffNotifications from "../../../components/StaffNotifications/StaffNotifications";
 import useStaffNotifications from "../../../hooks/useStaffNotifications";
 
+import AdminTransactions from "../Transactions/AdminTransactions";
+import BankApprovals from "../../../components/BankApprovals/BankApprovals";
 import "./admindashboard.css";
 
 const readAdminSession = () => {
@@ -52,7 +54,7 @@ function AdminDashboard({ initialPage = "Dashboard" }) {
   const [adminAuthStatus, setAdminAuthStatus] = useState(() => isAuthenticatedAdmin ? "checking" : "unauthenticated");
   const isProjectEditor = initialPage === "Add Project" || initialPage === "Edit Project";
   const isKycInvestorDetails = initialPage === "KYC Investor Details";
-  const skipDashboardLoad = isProjectEditor || isKycInvestorDetails || initialPage === "Career Applicants" || initialPage === "Add User" || initialPage === "Add Employee" || initialPage === "Employee Details" || initialPage === "Bank Approvals" || initialPage === "Site Statistics" || initialPage === "Support" || initialPage === "Notifications" || initialPage === "Configurations" || initialPage === "Home Configurations";
+  const skipDashboardLoad = isProjectEditor || isKycInvestorDetails || initialPage === "Career Applicants" || initialPage === "Add User" || initialPage === "Add Employee" || initialPage === "Employee Details" || initialPage === "Support" || initialPage === "Notifications" || initialPage === "Configurations" || initialPage === "Home Configurations" || initialPage === "Bank Approvals" || initialPage === "Transactions";
   const [dashboard, setDashboard] = useState(null);
   const [loading, setLoading] = useState(!skipDashboardLoad);
   const [error, setError] = useState("");
@@ -190,7 +192,7 @@ function AdminDashboard({ initialPage = "Dashboard" }) {
         activePage={activePage === "User Details" || activePage === "Add User" ? "Users" : activePage === "KYC Investor Details" ? "KYC Approvals" : activePage === "Add Employee" || activePage === "Employee Details" ? "Employees" : activePage}
         onLogout={handleLogout}
         onNavigate={(page) => {
-          if (["Dashboard", "Projects", "Units", "Pricing Management", "Users", "Employees", "Careers", "KYC Approvals", "Bank Approvals", "Site Statistics", "Settings", "Configurations", "Home Configurations", "Support", "Notifications"].includes(page)) {
+          if (["Dashboard", "Projects", "Units", "Pricing Management", "Users", "Employees", "Careers", "KYC Approvals", "Bank Approvals", "Transactions", "Settings", "Configurations", "Home Configurations", "Support", "Notifications"].includes(page)) {
             setActivePage(page);
             if (page === "Dashboard") navigate(ROUTES.ADMIN_DASHBOARD);
             if (page === "Projects") navigate(ROUTES.ADMIN_PROJECTS);
@@ -198,8 +200,8 @@ function AdminDashboard({ initialPage = "Dashboard" }) {
             if (page === "Employees") navigate(ROUTES.ADMIN_EMPLOYEES);
             if (page === "Careers") navigate(ROUTES.ADMIN_CAREERS);
             if (page === "KYC Approvals") navigate(ROUTES.ADMIN_KYC_APPROVALS);
-            if (page === "Bank Approvals") navigate(ROUTES.ADMIN_BANK_APPROVALS);
-            if (page === "Site Statistics") navigate(ROUTES.ADMIN_SITE_STATISTICS);
+            if (page === "Bank Approvals") navigate("/admin/bank-approvals");
+            if (page === "Transactions") navigate(ROUTES.ADMIN_TRANSACTIONS);
             if (page === "Settings") navigate(ROUTES.ADMIN_SETTINGS);
             if (page === "Configurations") navigate(ROUTES.ADMIN_CONFIGURATIONS);
             if (page === "Home Configurations") navigate(ROUTES.ADMIN_HOME_CONFIGURATIONS);
@@ -235,8 +237,8 @@ function AdminDashboard({ initialPage = "Dashboard" }) {
           <KycInvestorDetailsPage userId={userId} />
         ) : activePage === "Bank Approvals" ? (
           <BankApprovals staffRole="admin" />
-        ) : activePage === "Site Statistics" ? (
-          <SiteStatistics accessToken={adminSession.accessToken} />
+        ) : activePage === "Transactions" ? (
+          <AdminTransactions accessToken={adminSession.accessToken} />
         ) : activePage === "Careers" ? (
           <CareersPage />
         ) : activePage === "Career Applicants" ? (
@@ -340,6 +342,10 @@ function AdminDashboard({ initialPage = "Dashboard" }) {
 
             <RecentTransactions
               accessToken={adminSession.accessToken}
+              onViewAll={() => {
+                setActivePage("Transactions");
+                navigate(ROUTES.ADMIN_TRANSACTIONS);
+              }}
             />
 
             <RevenueOverview
