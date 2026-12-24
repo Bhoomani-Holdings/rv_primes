@@ -20,7 +20,7 @@
     "express": "^5.3.0",
     "mongoose": "^9.11.3",
     "multer": "^2.4.0",
-    "nodemailer": "^7.0.13"
+    "nodemailer": "^10.6.11"
   },
   "description": ""
 }

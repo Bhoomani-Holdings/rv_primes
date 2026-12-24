@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   FiActivity,
@@ -139,6 +139,15 @@ function ProjectCard({ project }) {
             }
           }}
         />
+        {projectId !== null && projectId !== undefined && (
+          <Link
+            className="investor-dashboard__project-info-trigger"
+            to={`${ROUTES.INVESTOR_PROJECTS}/${encodeURIComponent(String(projectId))}`}
+            aria-label={`Click for more info about ${project.name || 'this project'}`}
+          >
+            Click for more info
+          </Link>
+        )}
         {project.category && <span className="investor-dashboard__project-brand">{project.category}</span>}
       </div>
       <div className="investor-dashboard__project-body">
@@ -333,7 +342,10 @@ export default function InvestorDashboard({ projectOnly = false }) {
       ) : (
         <div className="investor-dashboard__project-grid">
           {displayedProjects.map((project, index) => (
-              <ProjectCard key={project.id || project._id || `${project.name}-${index}`} project={project} />
+            <ProjectCard
+              key={project.id || project._id || `${project.name}-${index}`}
+              project={project}
+            />
           ))}
         </div>
       )}

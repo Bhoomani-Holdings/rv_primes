@@ -5,12 +5,6 @@ import { API_URL } from "../../../config/api";
 import { ROUTES } from "../../../routes/routesPath";
 import "./careers.css";
 
-const formatDate = (value) => {
-  if (!value) return "—";
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleDateString();
-};
-
 export default function CareerApplicants({ careerId: careerIdProp, basePath = ROUTES.ADMIN_CAREERS } = {}) {
   const params = useParams();
   const careerId = careerIdProp ?? params.careerId;

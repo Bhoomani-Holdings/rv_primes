@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import { useState, useEffect } from 'react'
 import config from './kycdetailsconfigurations.json'
 import { Input } from '../../../components/forms/Input/Input'
 import { validateField } from '../KYCDetails/kycfieldvalidate.js'
@@ -13,7 +13,13 @@ import FaceCapture from '../../../components/FaceCapture/FaceCapture'
 import { FACE_ANGLES } from '../../../components/FaceCapture/faceAngles'
 import styles from './KycDetails.module.css'
 
-export const KycDetails = ({ investorMode = false, onCancel, onInvestorKycSubmitted, staffCustomerEmail = "", onStaffKycSubmitted }) => {
+export const KycDetails = ({
+    investorMode = false,
+    onCancel,
+    onInvestorKycSubmitted,
+    staffCustomerEmail = "",
+    onStaffKycSubmitted
+}) => {
     const staffMode = Boolean(staffCustomerEmail)
     const navigate = useNavigate()
     const dispatch = useDispatch()
@@ -21,7 +27,6 @@ export const KycDetails = ({ investorMode = false, onCancel, onInvestorKycSubmit
     const registrationKycInfo = useSelector(
         state => state.registration?.kycInfo || {}
     )
-    // Staff-assisted onboarding must never reuse another applicant's saved KYC draft.
     const [emptyKycInfo] = useState({})
     const savedData = staffMode ? emptyKycInfo : registrationKycInfo
     const basicInfo = useSelector(state => state.registration?.basicInfo || {})
@@ -129,7 +134,7 @@ export const KycDetails = ({ investorMode = false, onCancel, onInvestorKycSubmit
         }))
     })
     useEffect(() => {
-        if (!investorMode && Object.keys(savedData).length > 0) {
+        if (!investorMode && !staffMode && Object.keys(savedData).length > 0) {
 
             const updatedData = config.map(field => ({
                 ...field,
@@ -148,7 +153,7 @@ export const KycDetails = ({ investorMode = false, onCancel, onInvestorKycSubmit
             setFormData(updatedData)
         }
 
-    }, [investorMode, savedData])
+    }, [investorMode, savedData, staffMode])
 
     const handleChange = (event) => {
         validateField(event, formData, setFormData)
@@ -305,8 +310,8 @@ export const KycDetails = ({ investorMode = false, onCancel, onInvestorKycSubmit
                 facePhotos: facePhotosPayload
             };
 
-            const email = staffMode ? staffCustomerEmail : investorMode ? investorEmail : basicInfo.email
-            if (!email) throw new Error("Unable to identify the signed-in investor. Please sign in again.")
+            const email = investorMode ? investorEmail : staffMode ? staffCustomerEmail : basicInfo.email
+            if (!email) throw new Error("Unable to identify the investor. Please try again.")
 
             if (!staffMode) dispatch(saveKycInfo(finalData));
             const updatedInvestor = await submitUserKyc(email, finalData)
@@ -390,9 +395,10 @@ export const KycDetails = ({ investorMode = false, onCancel, onInvestorKycSubmit
             <div className={styles.buttonContainer}>
                 <button
                     className={styles.prevBtn}
+                    type="button"
                     onClick={handlePrev}
                 >
-                    {staffMode ? "Cancel" : investorMode ? "Back" : "Previous"}
+                    {investorMode || staffMode ? "Cancel" : "Previous"}
                 </button>
 
                 <button

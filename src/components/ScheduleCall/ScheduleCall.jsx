@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { CALL_URL, whatsappUrl } from '../../config/contact';
 import './ScheduleCall.css';
 

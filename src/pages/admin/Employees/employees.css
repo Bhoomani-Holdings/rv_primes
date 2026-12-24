@@ -214,6 +214,11 @@
   padding-right: 48px;
 }
 
+.employee-password-field input::-ms-reveal,
+.employee-password-field input::-ms-clear {
+  display: none;
+}
+
 .employee-password-field .login-password-toggle {
   position: absolute;
   top: 0;

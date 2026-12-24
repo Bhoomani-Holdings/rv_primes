@@ -11,8 +11,6 @@ function KycApprovals({ data = {}, onReview }) {
 
   const approvedPercent = total ? (approved / total) * 100 : 0;
 
-  const rejectedPercent = total ? (rejected / total) * 100 : 0;
-
   return (
     <div className="dashboard-card kyc-card">
 

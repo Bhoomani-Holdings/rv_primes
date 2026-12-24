@@ -1,6 +1,7 @@
 /* BasicInfo.module.css */
 
 .basicContainer {
+    position: relative;
     max-width: 1100px;
     width: 95%;
     margin: 40px auto;
@@ -9,6 +10,32 @@
     border-radius: 18px;
     box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
     box-sizing: border-box;
+}
+
+.existingUsersLink {
+    position: absolute;
+    top: 24px;
+    right: 35px;
+    min-height: 36px;
+    padding: 7px 16px;
+    border: 1px solid #0d347c;
+    border-radius: 20px;
+    background: #fff;
+    color: #0d347c;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.existingUsersLink:hover {
+    background: #0d347c;
+    color: #fff;
+}
+
+.existingUsersLink:focus-visible {
+    outline: 2px solid #0d347c;
+    outline-offset: 3px;
 }
 
 .basicTitle {
@@ -48,6 +75,73 @@
     border-bottom: 1px solid #f1d98c;
     font-family: "Roboto";
     text-align: center;
+}
+
+.addressColumns {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+    padding: 24px;
+}
+
+.addressPanel {
+    min-width: 0;
+    overflow: hidden;
+    border: 1px solid #e3e8f0;
+    border-radius: 12px;
+    background: #fff;
+}
+
+.addressPanelHeader {
+    display: flex;
+    min-height: 58px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 16px;
+    border-bottom: 1px solid #e3e8f0;
+    background: #f7f9fc;
+}
+
+.addressPanelHeader h3 {
+    margin: 0;
+    color: #0d347c;
+    font-size: 18px;
+}
+
+.sameAddressOption {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: #334155;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+}
+
+.sameAddressOption input {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    accent-color: #0d347c;
+}
+
+.addressPanelFields {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+    padding: 18px;
+    min-width: 0;
+    margin: 0;
+    border: 0;
+}
+
+.addressPanelFields :global(input:disabled),
+.addressPanelFields :global(select:disabled),
+.addressPanelFields :global(textarea:disabled) {
+    background: #f3f5f8;
+    color: #596579;
+    cursor: not-allowed;
 }
 
 .basicGrid {
@@ -240,6 +334,11 @@
         padding: 25px;
     }
 
+    .existingUsersLink {
+        top: 16px;
+        right: 25px;
+    }
+
     .basicTitle {
         font-size: 28px;
     }
@@ -257,6 +356,11 @@
         grid-template-columns: 1fr;
         padding: 20px;
         gap: 20px;
+    }
+
+    .addressColumns {
+        grid-template-columns: 1fr;
+        padding: 16px;
     }
 
     .basicGrid :global(.input-group:has(#firstname)),
@@ -288,8 +392,13 @@
     .basicContainer {
         width: 100%;
         margin: 15px;
-        padding: 18px;
+        padding: 64px 18px 18px;
         border-radius: 12px;
+    }
+
+    .existingUsersLink {
+        top: 14px;
+        right: 18px;
     }
 
     .basicTitle {
@@ -304,6 +413,15 @@
     .sectionHeader {
         font-size: 20px;
         text-align: center;
+    }
+
+    .addressPanelHeader {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .addressPanelFields {
+        padding: 14px;
     }
 
     .mobileField {

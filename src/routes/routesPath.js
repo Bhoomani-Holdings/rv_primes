@@ -58,6 +58,8 @@ export const ROUTES = {
     ADMIN_CAREERS: "/admin/careers",
     ADMIN_KYC_APPROVALS: "/admin/kyc-approvals",
     ADMIN_TRANSACTIONS: "/admin/transactions",
+    ADMIN_BANK_APPROVALS: "/admin/bank-approvals",
+    ADMIN_SITE_STATISTICS: "/admin/site-statistics",
     ADMIN_SETTINGS: "/admin/settings",
     ADMIN_CONFIGURATIONS: "/admin/configurations",
     ADMIN_HOME_CONFIGURATIONS: "/admin/home-configurations",

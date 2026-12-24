@@ -145,11 +145,31 @@ export const getCareerApplications = async (careerId) => {
   return result;
 };
 
-export const createProject = async ({ project, photos, videos, projectDocument }) => {
+export const createProject = async ({
+  project,
+  photos,
+  videos,
+  projectDocument,
+  galleryPhotos = [],
+  galleryVideos = [],
+  vaultDocuments = []
+}) => {
   const formData = new FormData();
   formData.append("project", JSON.stringify(project));
   photos.forEach((photo) => formData.append("photos", photo));
   videos.forEach((video) => formData.append("videos", video));
+  galleryPhotos.forEach(({ file }) => formData.append("galleryPhotos", file));
+  galleryVideos.forEach(({ file }) => formData.append("galleryVideos", file));
+  vaultDocuments.forEach(({ file }) => formData.append("vaultDocuments", file));
+  if (galleryPhotos.length > 0) {
+    formData.append("galleryPhotoIndices", JSON.stringify(galleryPhotos.map(({ index }) => index)));
+  }
+  if (galleryVideos.length > 0) {
+    formData.append("galleryVideoIndices", JSON.stringify(galleryVideos.map(({ index }) => index)));
+  }
+  if (vaultDocuments.length > 0) {
+    formData.append("vaultDocumentIndices", JSON.stringify(vaultDocuments.map(({ index }) => index)));
+  }
   if (projectDocument) formData.append("projectDocument", projectDocument);
 
   let staffSession = null;
@@ -174,17 +194,46 @@ export const createProject = async ({ project, photos, videos, projectDocument }
   return result;
 };
 
-export const updateProject = async (projectId, updates, photoReplacements = [], videos = [], projectDocument = null, deleteProjectDocument = false) => {
+export const updateProject = async (
+  projectId,
+  updates,
+  photoReplacements = [],
+  videos = [],
+  projectDocument = null,
+  deleteProjectDocument = false,
+  appendedPhotos = [],
+  photoRemovals = [],
+  videoRemovals = [],
+  galleryPhotos = [],
+  galleryVideos = [],
+  vaultDocuments = []
+) => {
   const headers = {};
   let body = JSON.stringify(updates);
-  if (photoReplacements.length > 0 || videos.length > 0 || projectDocument || deleteProjectDocument) {
+  if (photoReplacements.length > 0 || appendedPhotos.length > 0 || videos.length > 0 || photoRemovals.length > 0 || videoRemovals.length > 0 || projectDocument || deleteProjectDocument || galleryPhotos.length > 0 || galleryVideos.length > 0 || vaultDocuments.length > 0) {
     body = new FormData();
     body.append("project", JSON.stringify(updates));
     if (photoReplacements.length > 0) {
       body.append("photoReplacementIndices", JSON.stringify(photoReplacements.map(({ index }) => index)));
     }
+    if (photoRemovals.length > 0) body.append("photoRemoveIndices", JSON.stringify(photoRemovals));
+    if (videoRemovals.length > 0) body.append("videoRemoveIndices", JSON.stringify(videoRemovals));
+    if (appendedPhotos.length > 0) body.append("photoAppendCount", String(appendedPhotos.length));
     photoReplacements.forEach(({ file }) => body.append("photos", file));
+    appendedPhotos.forEach((photo) => body.append("photos", photo));
     videos.forEach((video) => body.append("videos", video));
+    galleryPhotos.forEach(({ file }) => body.append("galleryPhotos", file));
+    galleryVideos.forEach(({ file }) => body.append("galleryVideos", file));
+    vaultDocuments.forEach(({ file }) => body.append("vaultDocuments", file));
+    if (galleryPhotos.length > 0) {
+      body.append("galleryPhotoIndices", JSON.stringify(galleryPhotos.map(({ index }) => index)));
+    }
+    if (galleryVideos.length > 0) {
+      body.append("galleryVideoIndices", JSON.stringify(galleryVideos.map(({ index }) => index)));
+    }
+    if (vaultDocuments.length > 0) {
+      body.append("vaultDocumentIndices", JSON.stringify(vaultDocuments.map(({ index }) => index)));
+    }
     if (projectDocument) body.append("projectDocument", projectDocument);
     if (deleteProjectDocument) body.append("deleteProjectDocument", "true");
   } else {

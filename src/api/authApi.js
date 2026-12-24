@@ -28,6 +28,37 @@ export const authApi = {
     }
     return result;
   },
+
+  sendOtp: async ({ mobileNumber, purpose, email }) => {
+    const response = await fetch(`${API_URL}/auth/otp/send`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mobileNumber, purpose, email })
+    });
+    const result = await response.json();
+    if (!response.ok) {
+      const error = new Error(result.message || "Unable to send OTP");
+      error.code = result.code;
+      throw error;
+    }
+    return result;
+  },
+
+  verifyOtp: async ({ mobileNumber, purpose, otp }) => {
+    const response = await fetch(`${API_URL}/auth/otp/verify`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mobileNumber, purpose, otp })
+    });
+    const result = await response.json();
+    if (!response.ok) {
+      const error = new Error(result.message || "Unable to verify OTP");
+      error.code = result.code;
+      throw error;
+    }
+    return result;
+  },
+
   logout: async () => {
     const session = JSON.parse(sessionStorage.getItem("investorSession") || "null");
     if (!session?.accessToken) return;

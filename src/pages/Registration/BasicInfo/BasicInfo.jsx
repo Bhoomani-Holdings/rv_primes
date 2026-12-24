@@ -12,6 +12,8 @@ import { useCountries } from "../../../hooks/useCountries.js";
 import { useStates } from "../../../hooks/useStates.js";
 import { getStates } from "../../../api/statesApi.js";
 import { checkUserEmail, createUser } from "../../../services/userService.js";
+import OtpVerification from "../../../components/OtpVerification/OtpVerification";
+import Header from "../../../components/header/Header";
 import { ROUTES } from "../../../routes/routesPath.js";
 import { resetRegistration } from "../../../store/slices/RegistartionSlice.js";
 import styles from "./BasicInfo.module.css";
@@ -95,31 +97,65 @@ const getBasicAutoComplete = (name) => ({
 }[name] || "off");
 
 const getAddressAutoComplete = (name) => ({
-  address: "street-address",
-  address1: "address-line1",
+  address: "address-line1",
+  address1: "address-line2",
   country: "country-name",
   state: "address-level1",
   city: "address-level2",
-  pincode: "postal-code"
+  pincode: "postal-code",
+  currentAddress: "address-line1",
+  currentAddress1: "address-line2",
+  currentCountry: "country-name",
+  currentState: "address-level1",
+  currentCity: "address-level2",
+  currentPincode: "postal-code"
 }[name] || "off");
 
-export default function BasicInfo({ staffMode = false, onCancel, onCustomerCreated } = {}) {
+const permanentAddressInfoConfig = addressInfoConfig.map((field) => ({
+  ...field,
+  label: field.name === "address"
+    ? "House No / Door No / Flat No"
+    : field.name === "address1"
+      ? "Street / Road No / Landmark"
+      : field.label,
+  placeholder: field.name === "address"
+    ? "Enter house, door, or flat number"
+    : field.name === "address1"
+      ? "Enter street, road number, or landmark"
+      : field.placeholder
+}));
+const currentAddressFieldName = (name) => `current${name[0].toUpperCase()}${name.slice(1)}`;
+const currentAddressInfoConfig = permanentAddressInfoConfig.map((field) => ({
+  ...field,
+  name: currentAddressFieldName(field.name)
+}));
+
+export default function BasicInfo({ staffMode = false, onCancel, onCustomerCreated }) {
   const navigate = useNavigate();
   const formContainerRef = useRef(null);
   const dispatch = useDispatch();
   const registrationBasicInfo = useSelector((state) => state.registration.basicInfo || {});
   const registrationAddressInfo = useSelector((state) => state.registration.addressInfo || {});
-  // Staff-assisted onboarding always starts from an empty form.
-  const savedBasicInfo = staffMode ? {} : registrationBasicInfo;
-  const savedAddressInfo = staffMode ? {} : registrationAddressInfo;
+  const [emptyRegistrationInfo] = useState({});
+  const savedBasicInfo = staffMode ? emptyRegistrationInfo : registrationBasicInfo;
+  const savedAddressInfo = staffMode ? emptyRegistrationInfo : registrationAddressInfo;
+  const hasSavedCurrentAddress = permanentAddressInfoConfig.some((field) =>
+    savedAddressInfo[currentAddressFieldName(field.name)]
+  );
+  const initialSameAddress = savedAddressInfo.sameAsPermanent === true ||
+    (savedAddressInfo.sameAsPermanent === undefined && !hasSavedCurrentAddress &&
+      permanentAddressInfoConfig.some((field) => savedAddressInfo[field.name]));
   const savedCountryCode = countryCodes.find((code) =>
     savedBasicInfo.mobileNumber?.startsWith(`+${code}`)
   ) || "91";
   const [countryCode, setCountryCode] = useState(savedCountryCode);
+  const [sameAddress, setSameAddress] = useState(initialSameAddress);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [showSuccessPopup, setShowSuccessPopup] = useState(false);
   const [submitError, setSubmitError] = useState("");
+  const [otpStep, setOtpStep] = useState(false);
+  const [pendingRegistration, setPendingRegistration] = useState(null);
   const emailCheckSequence = useRef(0);
   const countries = useCountries();
 
@@ -134,10 +170,19 @@ export default function BasicInfo({ staffMode = false, onCancel, onCustomerCreat
       : savedBasicInfo[field.name] || field.value || ""
   })));
   const [addressData, setAddressData] = useState(() => {
-    const initialData = addressInfoConfig.map((field) => ({
+    const permanentFields = permanentAddressInfoConfig.map((field) => ({
       ...field,
       value: savedAddressInfo[field.name] || field.value || ""
     }));
+    const currentFields = currentAddressInfoConfig.map((field) => {
+      const permanentName = field.name.replace(/^current/, "");
+      const sourceName = permanentName.charAt(0).toLowerCase() + permanentName.slice(1);
+      return {
+        ...field,
+        value: savedAddressInfo[field.name] || (initialSameAddress ? savedAddressInfo[sourceName] : "") || field.value || ""
+      };
+    });
+    const initialData = [...permanentFields, ...currentFields];
     const initialCountry = initialData.find((field) => field.name === "country")?.value;
     const initialStates = getStates(initialCountry).map((state) => state.name);
     return initialData.map((field) =>
@@ -148,6 +193,8 @@ export default function BasicInfo({ staffMode = false, onCancel, onCustomerCreat
   });
   const country = addressData.find((field) => field.name === "country")?.value || "";
   const { states } = useStates(country);
+  const currentCountry = addressData.find((field) => field.name === "currentCountry")?.value || "";
+  const { states: currentStates } = useStates(currentCountry);
 
   useEffect(() => {
     const container = formContainerRef.current;
@@ -194,7 +241,7 @@ export default function BasicInfo({ staffMode = false, onCancel, onCustomerCreat
         const updated = current.map((field) => {
           const element = container.querySelector(`[name="${field.name}"]`);
           if (!(element instanceof HTMLInputElement || element instanceof HTMLSelectElement || element instanceof HTMLTextAreaElement)) return field;
-          if (element === document.activeElement || element.value === field.value) return field;
+          if (element.disabled || element === document.activeElement || element.value === field.value) return field;
           changed = true;
           return { ...field, value: element.value, error: "" };
         });
@@ -234,14 +281,38 @@ export default function BasicInfo({ staffMode = false, onCancel, onCustomerCreat
       : field));
   };
   const handleAddressChange = (event) => {
-    const isCountryChange = event.target.name === "country";
-    validateField(event, addressData, (updatedData) => setAddressData(
-      isCountryChange
-        ? updatedData.map((field) => field.name === "state"
-          ? { ...field, value: "", error: "" }
-          : field)
-        : updatedData
-    ));
+    const { name } = event.target;
+    const isCurrentField = name.startsWith("current");
+    const countryField = isCurrentField ? "currentCountry" : "country";
+    const stateField = isCurrentField ? "currentState" : "state";
+    validateField(event, addressData, (updatedData) => {
+      const countryUpdated = name === countryField;
+      const permanentData = countryUpdated
+        ? updatedData.map((field) => field.name === stateField ? { ...field, value: "", error: "" } : field)
+        : updatedData;
+      const synchronizedData = sameAddress && !isCurrentField
+        ? permanentData.map((field) => {
+          if (!field.name.startsWith("current")) return field;
+          const permanentName = field.name.replace(/^current/, "");
+          const sourceName = permanentName.charAt(0).toLowerCase() + permanentName.slice(1);
+          const source = permanentData.find((item) => item.name === sourceName);
+          return source ? { ...field, value: source.value, error: "" } : field;
+        })
+        : permanentData;
+      setAddressData(synchronizedData);
+    });
+  };
+  const handleSameAddressChange = (event) => {
+    const checked = event.target.checked;
+    setSameAddress(checked);
+    if (!checked) return;
+    setAddressData((current) => current.map((field) => {
+      if (!field.name.startsWith("current")) return field;
+      const permanentName = field.name.replace(/^current/, "");
+      const sourceName = permanentName.charAt(0).toLowerCase() + permanentName.slice(1);
+      const source = current.find((item) => item.name === sourceName);
+      return source ? { ...field, value: source.value, error: "" } : field;
+    }));
   };
 
   const focusRegistrationField = (fieldName) => {
@@ -298,12 +369,37 @@ export default function BasicInfo({ staffMode = false, onCancel, onCustomerCreat
       ),
       mobileNumber: `+${countryCode}${dataObj.mobileNumber}`
     };
-    const addressInfo = Object.fromEntries(addressInfoConfig.map(({ name }) => [name, dataObj[name]]));
+    const addressInfo = {
+      ...Object.fromEntries(addressData.map(({ name }) => [name, dataObj[name]])),
+      sameAsPermanent: sameAddress
+    };
 
+    // Validate 10-digit mobile before OTP
+    const localMobile = String(dataObj.mobileNumber || "").replace(/\D/g, "");
+    if (!/^[6-9]\d{9}$/.test(localMobile)) {
+      setFormData((current) => current.map((field) => field.name === "mobileNumber"
+        ? { ...field, error: "Enter a valid 10-digit Indian mobile number" }
+        : field));
+      focusRegistrationField("mobileNumber");
+      return;
+    }
+
+    setPendingRegistration({ basicInfo, addressInfo, credentials });
+    setOtpStep(true);
+    setSubmitError("");
+  };
+
+  const finalizeRegistration = async (verificationToken) => {
+    if (!pendingRegistration) return;
     setSaving(true);
     setSubmitError("");
     try {
-      const createdUser = await createUser(basicInfo, addressInfo, credentials);
+      const createdUser = await createUser(
+        pendingRegistration.basicInfo,
+        pendingRegistration.addressInfo,
+        pendingRegistration.credentials,
+        verificationToken
+      );
       if (staffMode) {
         onCustomerCreated?.(createdUser);
         return;
@@ -312,14 +408,20 @@ export default function BasicInfo({ staffMode = false, onCancel, onCustomerCreat
       setFormData((current) => current.map((field) => ({ ...field, value: "", error: "" })));
       setAddressData((current) => current.map((field) => ({ ...field, value: "", error: "" })));
       setCountryCode("91");
+      setPendingRegistration(null);
+      setOtpStep(false);
       setSaved(true);
       setShowSuccessPopup(true);
     } catch (error) {
       if (error.message === "This email is already registered.") {
+        setOtpStep(false);
         setFormData((current) => current.map((field) => field.name === "email"
           ? { ...field, error: "This email is already registered." }
           : field));
         focusRegistrationField("email");
+      } else if (error.code === "OTP_REQUIRED") {
+        setSubmitError(error.message || "Please verify OTP again.");
+        setOtpStep(true);
       } else {
         setSubmitError(error.message || "Unable to save registration details");
       }
@@ -329,13 +431,17 @@ export default function BasicInfo({ staffMode = false, onCancel, onCustomerCreat
   };
 
   return (
-    <div ref={formContainerRef} className={styles.basicContainer}>
+    <>
+      {!staffMode && <Header />}
+      <div ref={formContainerRef} className={styles.basicContainer}>
       {!staffMode && (
-        <div className={styles.topBar}>
-          <button type="button" className={styles.existingUsersBtn} onClick={() => navigate(ROUTES.LOGIN)}>
-            Existing Users
-          </button>
-        </div>
+        <button
+          className={styles.existingUsersLink}
+          type="button"
+          onClick={() => navigate(ROUTES.LOGIN)}
+        >
+          Existing Users
+        </button>
       )}
       <h2 className={styles.basicTitle}>{staffMode ? "Customer Basic Details" : "Registration Form"}</h2>
       <p className={styles.basicSubtitle}>
@@ -420,50 +526,108 @@ export default function BasicInfo({ staffMode = false, onCancel, onCustomerCreat
 
       <div className={styles.basicSection}>
         <div className={styles.sectionHeader}>Address Details</div>
-        <div className={styles.basicGrid}>
-          {addressData.map((item) => {
-            const updatedItem = {
-              ...item,
-              options: item.name === "country" ? countries : item.name === "state" ? states : item.options || []
-            };
-            if (item.type === "textarea") {
-              return <TextArea key={item.name} {...updatedItem} autoComplete={getAddressAutoComplete(item.name)} onChange={handleAddressChange} />;
-            }
-            if (item.name === "state" && country && states.length === 0) {
-              return (
-                <Input
-                  key={item.name}
-                  {...updatedItem}
-                  type="text"
-                  placeholder="Enter state, province, or region"
-                  autoComplete={getAddressAutoComplete(updatedItem.name)}
-                  handleChange={handleAddressChange}
-                />
-              );
-            }
-            if (item.type === "select") {
-              return <Select key={item.name} {...updatedItem} autoComplete={getAddressAutoComplete(updatedItem.name)} handleChange={handleAddressChange} />;
-            }
-            return (
-              <Input
-                key={item.name}
-                {...updatedItem}
-                type={item.inputType || "text"}
-                autoComplete={getAddressAutoComplete(updatedItem.name)}
-                handleChange={handleAddressChange}
-              />
-            );
-          })}
+        <div className={styles.addressColumns}>
+          {[
+            { title: "Permanent Address", fields: addressData.filter((field) => !field.name.startsWith("current")) },
+            { title: "Current Address", fields: addressData.filter((field) => field.name.startsWith("current")), isCurrent: true }
+          ].map(({ title, fields, isCurrent }) => (
+            <section className={styles.addressPanel} key={title} aria-label={title}>
+              <div className={styles.addressPanelHeader}>
+                <h3>{title}</h3>
+                {isCurrent && (
+                  <label className={styles.sameAddressOption}>
+                    <input
+                      type="checkbox"
+                      checked={sameAddress}
+                      onChange={handleSameAddressChange}
+                    />
+                    Same as permanent address
+                  </label>
+                )}
+              </div>
+              <fieldset className={styles.addressPanelFields} disabled={Boolean(isCurrent && sameAddress)}>
+                {fields.map((item) => {
+                  const fieldCountry = isCurrent ? currentCountry : country;
+                  const fieldStates = isCurrent ? currentStates : states;
+                  const updatedItem = {
+                    ...item,
+                    options: item.name.endsWith("Country") || item.name === "country"
+                      ? countries
+                      : item.name.endsWith("State") || item.name === "state"
+                        ? fieldStates
+                        : item.options || []
+                  };
+                  if (item.type === "textarea") {
+                    return <TextArea key={item.name} {...updatedItem} autoComplete={getAddressAutoComplete(item.name)} onChange={handleAddressChange} />;
+                  }
+                  if ((item.name === "state" || item.name === "currentState") && fieldCountry && fieldStates.length === 0) {
+                    return (
+                      <Input
+                        key={item.name}
+                        {...updatedItem}
+                        type="text"
+                        placeholder="Enter state, province, or region"
+                        autoComplete={getAddressAutoComplete(updatedItem.name)}
+                        handleChange={handleAddressChange}
+                      />
+                    );
+                  }
+                  if (item.type === "select") {
+                    return <Select key={item.name} {...updatedItem} autoComplete={getAddressAutoComplete(updatedItem.name)} handleChange={handleAddressChange} />;
+                  }
+                  return (
+                    <Input
+                      key={item.name}
+                      {...updatedItem}
+                      type={item.inputType || "text"}
+                      autoComplete={getAddressAutoComplete(updatedItem.name)}
+                      handleChange={handleAddressChange}
+                    />
+                  );
+                })}
+              </fieldset>
+            </section>
+          ))}
         </div>
       </div>
 
       <div className={styles.buttonContainer}>
-        <button className={styles.prevBtn} type="button" onClick={handlePrev}>{staffMode ? "Cancel" : "Previous"}</button>
+        {staffMode && (
+          <button className={styles.prevBtn} type="button" onClick={onCancel}>
+            Cancel
+          </button>
+        )}
+        <button className={styles.prevBtn} type="button" onClick={handlePrev}>Previous</button>
         <button className={styles.nextBtn} type="button" onClick={handleSave} disabled={saving || saved}>
           {saving ? "Submitting..." : saved ? "Submitted" : staffMode ? "Save & continue to KYC" : "Submit"}
         </button>
       </div>
       {submitError && <p role="alert">{submitError}</p>}
+
+      {otpStep && pendingRegistration && (
+        <div className={styles.otpOverlay || ""} style={{
+          position: "fixed", inset: 0, zIndex: 1000,
+          background: "rgba(15, 23, 42, 0.45)",
+          display: "flex", alignItems: "center", justifyContent: "center",
+          padding: "1rem"
+        }}>
+          <OtpVerification
+            mobileNumber={String(pendingRegistration.basicInfo.mobileNumber || "").replace(/\D/g, "").slice(-10)}
+            purpose="register"
+            email={pendingRegistration.basicInfo.email}
+            title="Verify mobile number"
+            subtitle="Confirm the OTP sent to your mobile to complete registration."
+            onVerified={({ verificationToken }) => {
+              finalizeRegistration(verificationToken);
+            }}
+            onCancel={() => {
+              setOtpStep(false);
+              setPendingRegistration(null);
+            }}
+          />
+        </div>
+      )}
+
       {showSuccessPopup && (
         <div className={styles.successBackdrop}>
           <section className={styles.successDialog} role="dialog" aria-modal="true" aria-labelledby="registration-success-title">
@@ -476,6 +640,7 @@ export default function BasicInfo({ staffMode = false, onCancel, onCustomerCreat
           </section>
         </div>
       )}
-    </div>
+      </div>
+    </>
   );
 }

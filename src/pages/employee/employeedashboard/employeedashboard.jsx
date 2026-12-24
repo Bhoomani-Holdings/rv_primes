@@ -20,7 +20,8 @@ import { getProjects } from "../../../services/dashboardService";
 import { endStaffSession } from "../../../services/staffSupportService";
 import { getUsers } from "../../../services/userService";
 import ProfilePictureUpload from "../../../components/ProfilePictureUpload";
-import RoleProfile, { getEmployeeProfileSections } from "../../../components/RoleProfile/RoleProfile";
+import RoleProfile from "../../../components/RoleProfile/RoleProfile";
+import { getEmployeeProfileSections } from "../../../components/RoleProfile/employeeProfileSections";
 import UsersPage from "../../admin/Users/Users";
 import UserDetailsPage from "../../admin/Users/UserDetails";
 import AddCustomerPage from "../../admin/Users/AddCustomer/AddCustomer";
@@ -206,8 +207,18 @@ export default function EmployeeDashboard() {
     <div className="employee-dashboard-layout">
       <aside className={`employee-dashboard-sidebar${mobileMenuOpen ? " employee-dashboard-sidebar--open" : ""}`}>
         <div className="employee-dashboard-brand">
-          <strong>RV</strong>
-          <span>PRIME ASSETS</span>
+          <button
+            className="employee-dashboard-brand-home"
+            type="button"
+            onClick={() => {
+              setMobileMenuOpen(false);
+              navigate(ROUTES.EMPLOYEE_DASHBOARD);
+            }}
+            aria-label="Go to employee dashboard"
+          >
+            <strong>RV</strong>
+            <span>PRIME ASSETS</span>
+          </button>
           <button type="button" aria-label="Close menu" onClick={() => setMobileMenuOpen(false)}>
             <FiX aria-hidden="true" />
           </button>

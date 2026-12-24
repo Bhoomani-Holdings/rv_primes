@@ -562,6 +562,35 @@
   object-fit: cover;
 }
 
+.investor-dashboard__project-info-trigger {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: rgb(7 19 39 / 62%);
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  opacity: 0;
+  cursor: pointer;
+  text-decoration: none;
+  transition: opacity 160ms ease;
+}
+
+.investor-dashboard__project-card:hover .investor-dashboard__project-info-trigger,
+.investor-dashboard__project-info-trigger:focus-visible {
+  opacity: 1;
+}
+
+.investor-dashboard__project-info-trigger:focus-visible {
+  outline: 3px solid #d6ad52;
+  outline-offset: -4px;
+}
+
 .investor-dashboard__project-art {
   position: absolute;
   inset: 0;
@@ -593,6 +622,7 @@
 
 .investor-dashboard__project-brand {
   position: absolute;
+  z-index: 2;
   bottom: 9px;
   left: 16px;
   color: #fff;
@@ -981,3 +1011,11 @@
 @media (max-width: 380px) {
   .investor-dashboard__project-actions { flex-direction: column; }
 }
+
+@media (hover: none) {
+  .investor-dashboard__project-info-trigger {
+    background: rgb(7 19 39 / 38%);
+    opacity: 1;
+  }
+}
+

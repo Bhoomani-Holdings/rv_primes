@@ -1,6 +1,6 @@
 // API methods for KYC operations
 export const kycApi = {
-  submitKyc: async (data) => {
+  submitKyc: async (_data) => {
     // implement KYC submission request
   },
 };

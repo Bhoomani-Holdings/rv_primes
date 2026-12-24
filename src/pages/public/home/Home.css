@@ -2546,6 +2546,47 @@ section {
   object-position: center;
 }
 
+.project-card-details-link {
+  position: absolute;
+  z-index: 4;
+  inset: 0;
+  border-radius: inherit;
+  color: inherit;
+  text-decoration: none;
+}
+
+.project-card-details-link:focus-visible {
+  outline: 3px solid var(--gold-light);
+  outline-offset: -4px;
+}
+
+.project-card-link-label {
+  position: absolute;
+  top: 23%;
+  left: 50%;
+  padding: 11px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  color: rgba(255, 255, 255, 0.82);
+  backdrop-filter: blur(2px);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, -50%) translateY(6px);
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.project-card-details-link:hover .project-card-link-label,
+.project-card-details-link:focus-visible .project-card-link-label {
+  opacity: 1;
+  transform: translate(-50%, -50%);
+}
+
 .projects-grid .project-img-visual {
   position: relative;
   z-index: 0;
@@ -2566,6 +2607,8 @@ section {
 }
 
 .projects-grid .project-cta {
+  position: relative;
+  z-index: 5;
   margin-top: auto;
 }
 
@@ -2678,6 +2721,12 @@ section {
   color: var(--white);
   font-size: 24px;
   cursor: pointer;
+}
+
+.signup-steps-close:hover {
+  border-color: #ef4444;
+  background: #ef4444;
+  color: #fff;
 }
 
 .signup-steps-intro {
@@ -3001,19 +3050,14 @@ section {
   }
 }
 
-/* Touch devices: there is no hover, so the label would be misleading */
-@media (hover: none) {
-  .asset-video-label { display: none; }
+.projects-header-actions .view-all:hover,
+.projects-header-actions .view-all:focus-visible {
+  color: var(--gold-light);
+  border-bottom-color: #e6cf99;
 }
 
-/* Mobile/tablet: the ecosystem text must scroll normally. A sticky left column
-   made the cards slide over the heading and paragraph in the single-column layout. */
-@media (max-width: 900px) {
-  .ecosystem-left {
-    position: static;
-    top: auto;
-  }
-  .ecosystem-inner {
-    align-items: start;
-  }
+.projects-header-actions .view-all:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 5px;
 }
+
