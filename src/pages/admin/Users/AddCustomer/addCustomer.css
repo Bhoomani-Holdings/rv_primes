@@ -153,6 +153,11 @@
     text-align: center;
     font-size: 12px;
   }
-  .add-customer-step-label { white-space: normal; }
+  .add-customer-step-label { white-space: normal; overflow-wrap: anywhere; }
   .staff-pay-actions > * { flex: 1 1 100%; }
+}
+
+@media (max-width: 420px) {
+  .add-customer-stepper li:not(.is-active) .add-customer-step-label { display: none; }
+  .add-customer-stepper li.is-active { flex: 2; }
 }

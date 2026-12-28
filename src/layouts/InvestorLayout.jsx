@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { ROUTES } from '../routes/routesPath';
 import Sidebar from '../components/Sidebar/Sidebar';
@@ -218,7 +218,6 @@ export default function InvestorLayout() {
         activePage={activePage}
         menuItems={menuItems}
         brand="Bhoomani Holdings"
-        logoTo={ROUTES.INVESTOR}
         isMobileOpen={isMobileMenuOpen}
         onClose={() => setIsMobileMenuOpen(false)}
         onNavigate={handleNavigate}

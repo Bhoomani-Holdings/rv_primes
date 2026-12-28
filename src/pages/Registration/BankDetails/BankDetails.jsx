@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import React, { useState, useEffect } from 'react'
 import config from './bankconfigurations.json'
 import { Input } from "../../../components/forms/Input/Input"
 import { validateField } from './bankfieldvalidate'
@@ -12,13 +12,16 @@ import { updateUserRegistrationDetails } from '../../../services/userService'
 
 
 
-export const BankDetails = () => {
+const emptyBankInfo = {}
+
+export const BankDetails = ({ staffCustomerEmail = "", onCancel, onStaffBankSubmitted }) => {
+    const staffMode = Boolean(staffCustomerEmail)
     const navigate = useNavigate()
     const dispatch = useDispatch()
 
-    const savedData = useSelector(
-        state => state.registration?.bankInfo || {}
-    )
+    const registrationBankInfo = useSelector(state => state.registration?.bankInfo)
+    // Staff adding a customer must start with a blank form
+    const savedData = (!staffMode && registrationBankInfo) || emptyBankInfo
     const basicInfo = useSelector(state => state.registration?.basicInfo || {})
     const nomineeInfo = useSelector(state => state.registration?.nomineeInfo || {})
     const [isSubmitting, setIsSubmitting] = useState(false)
@@ -77,6 +80,7 @@ export const BankDetails = () => {
     }
 
     const handlePrev = () => {
+        if (staffMode) return onCancel?.()
         navigate("/nominee_info");
 
     }
@@ -132,6 +136,13 @@ export const BankDetails = () => {
 
                 cancelledcheque: chequeUrl
             };
+
+            if (staffMode) {
+                // Nominee is already saved, so send only bank details
+                const updated = await updateUserRegistrationDetails(staffCustomerEmail, undefined, finalData)
+                onStaffBankSubmitted?.(updated)
+                return
+            }
 
             await updateUserRegistrationDetails(basicInfo.email, nomineeInfo, finalData)
             dispatch(saveBankInfo(finalData))
@@ -193,7 +204,7 @@ export const BankDetails = () => {
                     className={styles.nextBtn}
                     disabled={isSubmitting}
                 >
-                    {isSubmitting ? "Saving..." : "Next"}
+                    {isSubmitting ? "Saving..." : staffMode ? "Save & continue to payment" : "Next"}
                 </button>
             </div>
             {submitError && <p role="alert">{submitError}</p>}

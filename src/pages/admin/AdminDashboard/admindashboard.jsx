@@ -22,13 +22,11 @@ import KycReviewPage from "../KycReview/KycReview";
 import KycInvestorDetailsPage from "../KycReview/KycInvestorDetails";
 import UserDetailsPage from "../Users/UserDetails";
 import AddCustomerPage from "../Users/AddCustomer/AddCustomer";
-import BankApprovals from "../../../components/BankApprovals/BankApprovals";
 import CareersPage from "../Careers/Careers";
 import CareerApplicantsPage from "../Careers/CareerApplicants";
 import AdminSettingsPage from "../Settings/AdminSettings";
 import AdminConfigurationsPage from "../Configurations/AdminConfigurations";
 import AdminHomeConfigurationsPage from "../HomeConfigurations/AdminHomeConfigurations";
-import SiteStatistics from "../SiteStatistics/SiteStatistics";
 import InvestorSupportRequests from "../Support/InvestorSupportRequests";
 import StaffNotifications from "../../../components/StaffNotifications/StaffNotifications";
 import useStaffNotifications from "../../../hooks/useStaffNotifications";
@@ -129,7 +127,7 @@ function AdminDashboard({ initialPage = "Dashboard" }) {
       try {
         const data = await getDashboardData();
         if (!cancelled) setDashboard(data);
-      } catch {
+      } catch (error) {
         if (!cancelled) setError("Unable to load dashboard");
       } finally {
         if (!cancelled) setLoading(false);
@@ -186,7 +184,6 @@ function AdminDashboard({ initialPage = "Dashboard" }) {
     <div className="admin-layout">
 
       <Sidebar
-        logoTo={ROUTES.ADMIN_DASHBOARD}
         notificationCount={staffNotifications.unreadCount}
         pendingUserCount={pendingUserCount}
         activePage={activePage === "User Details" || activePage === "Add User" ? "Users" : activePage === "KYC Investor Details" ? "KYC Approvals" : activePage === "Add Employee" || activePage === "Employee Details" ? "Employees" : activePage}
@@ -230,7 +227,7 @@ function AdminDashboard({ initialPage = "Dashboard" }) {
         ) : activePage === "Employee Details" ? (
           <EmployeesPage mode="detail" employeeId={employeeId} />
         ) : activePage === "User Details" ? (
-          <UserDetailsPage userId={userId} canEditUser />
+          <UserDetailsPage userId={userId} />
         ) : activePage === "KYC Approvals" ? (
           <KycReviewPage />
         ) : activePage === "KYC Investor Details" ? (

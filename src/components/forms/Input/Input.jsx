@@ -1,6 +1,7 @@
 import "./Input.css"
 
-import { useMemo, useState, useEffect, useRef, useCallback } from 'react'
+import React, { useMemo, useState, useEffect, useRef } from 'react'
+import { criteria } from '../../../pages/Registration/BasicInfo/basicinfovalidations'
 import { FaEye, FaEyeSlash } from "react-icons/fa"
 
 
@@ -182,34 +183,54 @@ export const Input = ({
         setShowPassword] =
         useState(false);
 
-    const [selectedFilePreview, setSelectedFilePreview] = useState(null);
+    const [previewUrl,
+        setPreviewUrl] =
+        useState(null);
     const fileInputRef = useRef(null);
 
-    const previewUrl = selectedFilePreview?.file === value
-        ? selectedFilePreview.url
-        : preview;
-
-    useEffect(() => () => {
-        if (selectedFilePreview?.url) {
-            URL.revokeObjectURL(selectedFilePreview.url);
-        }
-    }, [selectedFilePreview]);
-
-    const handleInputChange = useCallback((event) => {
-        const file = event.target.files?.[0];
-        setSelectedFilePreview(
-            file instanceof File
-                ? { file, url: URL.createObjectURL(file) }
-                : null
-        );
-        handleChange(event);
-    }, [handleChange]);
-
-    const handleRemoveFile = useCallback(() => {
+    const handleRemoveFile = () => {
         if (fileInputRef.current) fileInputRef.current.value = "";
-        setSelectedFilePreview(null);
         onRemove?.();
-    }, [onRemove]);
+    };
+
+    // FILE PREVIEW URL
+    useEffect(() => {
+
+        if (
+            type === "file" &&
+            value instanceof File
+        ) {
+
+            const url =
+                URL.createObjectURL(
+                    value
+                );
+
+            setPreviewUrl(
+                url
+            );
+
+            return () =>
+                URL.revokeObjectURL(
+                    url
+                );
+
+        }
+        // Existing cloudinary url
+        else if (preview) {
+
+            setPreviewUrl(
+                preview
+            );
+        }
+
+        else {
+            setPreviewUrl(
+                null
+            );
+        }
+
+    }, [value, type, preview]);
 
     const inputElement =
         useMemo(() => {
@@ -290,7 +311,7 @@ export const Input = ({
                         </div>
                     );
 
-                case "file": {
+                case "file":
                     const isPdf =
                         value?.type === "application/pdf" ||
                         previewUrl?.toLowerCase().includes(".pdf");
@@ -302,7 +323,7 @@ export const Input = ({
                                 id={name}
                                 name={name}
                                 accept=".png,.jpg,.jpeg,.pdf"
-                                onChange={handleInputChange}
+                                onChange={handleChange}
                             />
                             {
                                 previewUrl &&
@@ -384,7 +405,6 @@ export const Input = ({
                             } */}
                         </>
                     );
-                }
 
                 default:
                     return null;
@@ -396,15 +416,12 @@ export const Input = ({
             placeholder,
             name,
             handleChange,
-            handleInputChange,
             onBlur,
             onRemove,
             label,
             showPassword,
             previewUrl,
-            error,
-            autoComplete,
-            handleRemoveFile
+            error
         ]);
 
     return (

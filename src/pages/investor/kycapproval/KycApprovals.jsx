@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { ROUTES } from "../../../routes/routesPath";
 import { KycDetails } from "../../Registration/KYCDetails/KycDetails";
 import NomineeInfo from "../../Registration/NomineeInfo/NomineeInfo";
 import "./KycApprovals.css";
