@@ -29,7 +29,7 @@ const normalizeKycStatus = (status) => {
   return status || "Not submitted";
 };
 
-export default function Users({ basePath = ROUTES.ADMIN_USERS, title = "Users", addLabel = "Add Users" } = {}) {
+export default function Users({ basePath = ROUTES.ADMIN_USERS, title = "Users", addLabel = "Add User" } = {}) {
   const navigate = useNavigate();
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);

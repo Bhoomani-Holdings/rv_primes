@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import React, { useEffect } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { ROUTES } from './routesPath';
 
@@ -167,11 +167,6 @@ function AppRoutes() {
         />
 
         <Route
-          path="projects/:projectId"
-          element={<ProjectDetails investorMode />}
-        />
-
-        <Route
           path="profile"
           element={<InvestorProfile />}
         />
@@ -271,16 +266,6 @@ function AppRoutes() {
         <Route
           path="users/:userId"
           element={<AdminDashboard initialPage="User Details" />}
-        />
-
-        <Route
-          path="bank-approvals"
-          element={<AdminDashboard initialPage="Bank Approvals" />}
-        />
-
-        <Route
-          path="site-statistics"
-          element={<AdminDashboard initialPage="Site Statistics" />}
         />
 
         <Route

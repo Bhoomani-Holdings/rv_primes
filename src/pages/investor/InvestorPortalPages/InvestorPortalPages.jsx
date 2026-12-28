@@ -78,7 +78,6 @@ const currency = new Intl.NumberFormat("en-IN", {
   currency: "INR",
   maximumFractionDigits: 2
 });
-const emptyEntries = [];
 const formatCurrency = (amount) => currency.format(Number(amount) || 0);
 const formatDate = (value) => {
   if (!value) return "—";
@@ -193,7 +192,7 @@ function InvestorPortalPage({ page }) {
     return () => { active = false; };
   }, [page, reloadKey]);
 
-  const entries = Array.isArray(data?.entries) ? data.entries : emptyEntries;
+  const entries = Array.isArray(data?.entries) ? data.entries : [];
   const filteredEntries = useMemo(() => entries.filter((entry) => {
     const filterMatches = filter === "All" ||
       (filter === "Received" && entry.status === "Completed") ||
