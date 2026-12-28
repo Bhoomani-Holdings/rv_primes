@@ -24,7 +24,8 @@ function Sidebar({
   isMobileOpen = false,
   onClose,
   notificationCount,
-  pendingUserCount = 0
+  pendingUserCount = 0,
+  sectionCounts = {}
 }) {
   return (
     <>
@@ -63,7 +64,9 @@ function Sidebar({
               ? notificationCount
               : item.name === "Users"
                 ? pendingUserCount
-                : item.notification;
+                : Object.prototype.hasOwnProperty.call(sectionCounts, item.name)
+                  ? sectionCounts[item.name]
+                  : item.notification;
             return (
               <button key={item.name} type="button" className={`menu-item ${activePage === item.name ? "active" : ""}`} onClick={() => onNavigate(item.name)}>
                 <span className="menu-icon">

@@ -981,3 +981,196 @@
 @media (max-width: 380px) {
   .investor-dashboard__project-actions { flex-direction: column; }
 }
+@media (hover: none) {
+  .investor-dashboard__project-info-trigger {
+    background: rgb(7 19 39 / 38%);
+    opacity: 1;
+  }
+}
+
+
+/* Sell button and sell request dialog */
+.investor-dashboard__project-sell {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1.5px solid #9b2c4a;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #9b2c4a;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.investor-dashboard__project-sell:hover:not(:disabled) {
+  background: #fdf1f4;
+}
+
+.investor-dashboard__project-sell:disabled {
+  border-color: #d9c9cf;
+  color: #8f7a84;
+  cursor: default;
+}
+
+.investor-dashboard__sell-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(17, 20, 28, 0.55);
+}
+
+.investor-dashboard__sell-dialog {
+  width: min(440px, 100%);
+  padding: 22px 22px 20px;
+  border-radius: 14px;
+  background: #ffffff;
+  color: #1f2430;
+  box-shadow: 0 30px 70px -24px rgba(10, 12, 20, 0.5);
+  outline: none;
+}
+
+.investor-dashboard__sell-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.investor-dashboard__sell-head p {
+  margin: 0 0 4px;
+  color: #9b2c4a;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.investor-dashboard__sell-head h3 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.investor-dashboard__sell-head button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #5b6372;
+  cursor: pointer;
+}
+
+.investor-dashboard__sell-owned {
+  margin: 0 0 14px;
+  color: #5b6372;
+  font-size: 14px;
+}
+
+.investor-dashboard__sell-field {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 14px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.investor-dashboard__sell-field input {
+  height: 42px;
+  padding: 0 12px;
+  border: 1.5px solid #cfd5df;
+  border-radius: 10px;
+  font: inherit;
+  font-size: 15px;
+}
+
+.investor-dashboard__sell-field input:focus {
+  outline: none;
+  border-color: #9b2c4a;
+  box-shadow: 0 0 0 3px rgba(155, 44, 74, 0.15);
+}
+
+.investor-dashboard__sell-summary {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #faf6f8;
+}
+
+.investor-dashboard__sell-summary div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 14px;
+}
+
+.investor-dashboard__sell-summary dt {
+  color: #5b6372;
+}
+
+.investor-dashboard__sell-summary dd {
+  margin: 0;
+  font-weight: 700;
+}
+
+.investor-dashboard__sell-note {
+  margin: 0 0 12px;
+  color: #6b7280;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.investor-dashboard__sell-error {
+  margin: 0 0 12px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: #fdecef;
+  color: #9b2c4a;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.investor-dashboard__sell-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.investor-dashboard__sell-actions button {
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 10px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.investor-dashboard__sell-actions button[type='button'] {
+  border: 1px solid #cfd5df;
+  background: #ffffff;
+  color: #1f2430;
+}
+
+.investor-dashboard__sell-actions button[type='submit'] {
+  border: 0;
+  background: #9b2c4a;
+  color: #ffffff;
+}
+
+.investor-dashboard__sell-actions button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

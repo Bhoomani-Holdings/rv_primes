@@ -92,3 +92,9 @@ export const verifyRazorpayPayment = (payload) => request("/investor/razorpay/ve
   method: "POST",
   body: JSON.stringify(payload)
 });
+
+export const getInvestorSellRequests = () => request("/investor/sell-requests");
+export const createInvestorSellRequest = (projectId, units) => request("/investor/sell-requests", {
+  method: "POST",
+  body: JSON.stringify({ projectId, units }),
+});

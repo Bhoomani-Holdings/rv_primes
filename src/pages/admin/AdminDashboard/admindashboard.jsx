@@ -2,6 +2,14 @@ import { useEffect, useState } from "react";
 import { Navigate, useNavigate, useParams } from "react-router-dom";
 import { getDashboardData } from "../../../services/dashboardService";
 import { getUsers } from "../../../services/userService";
+import { getAdminSectionCounts, markAdminSectionRead } from "../../../services/sectionActivityService";
+
+// Elements that show a badge from section activity (Users and Notifications have their own counts).
+const ADMIN_TRACKED_SECTIONS = [
+  "Projects", "Units", "Pricing Management", "Employees", "Careers", "KYC Approvals",
+  "Bank Approvals", "Transactions", "Reports", "Settings", "Configurations",
+  "Home Configurations", "Site Statistics",
+];
 import { endStaffSession, getStaffSession } from "../../../services/staffSupportService";
 
 import { ROUTES } from "../../../routes/routesPath";
@@ -32,7 +40,6 @@ import StaffNotifications from "../../../components/StaffNotifications/StaffNoti
 import useStaffNotifications from "../../../hooks/useStaffNotifications";
 
 import AdminTransactions from "../Transactions/AdminTransactions";
-import BankApprovals from "../../../components/BankApprovals/BankApprovals";
 import "./admindashboard.css";
 
 const readAdminSession = () => {
@@ -86,6 +93,34 @@ function AdminDashboard({ initialPage = "Dashboard" }) {
       });
     return () => { active = false; };
   }, [adminSession, isAuthenticatedAdmin]);
+
+  const [sectionCounts, setSectionCounts] = useState({});
+
+  // Badge counts for the admin elements. Opening an element clears its count.
+  useEffect(() => {
+    if (adminAuthStatus !== "authenticated" || !adminSession?.accessToken) return undefined;
+    let active = true;
+    const token = adminSession.accessToken;
+    const refreshSectionCounts = async () => {
+      try {
+        let counts = await getAdminSectionCounts(token);
+        if (ADMIN_TRACKED_SECTIONS.includes(activePage) && counts[activePage] > 0) {
+          counts = await markAdminSectionRead(token, activePage);
+        }
+        if (active) setSectionCounts(counts);
+      } catch (countError) {
+        console.error("Unable to refresh section counts:", countError);
+      }
+    };
+    refreshSectionCounts();
+    const interval = window.setInterval(refreshSectionCounts, 15000);
+    window.addEventListener("section-activity-updated", refreshSectionCounts);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+      window.removeEventListener("section-activity-updated", refreshSectionCounts);
+    };
+  }, [adminAuthStatus, adminSession?.accessToken, activePage]);
 
   useEffect(() => {
     if (adminAuthStatus !== "authenticated") return undefined;
@@ -186,10 +221,11 @@ function AdminDashboard({ initialPage = "Dashboard" }) {
       <Sidebar
         notificationCount={staffNotifications.unreadCount}
         pendingUserCount={pendingUserCount}
+        sectionCounts={sectionCounts}
         activePage={activePage === "User Details" || activePage === "Add User" ? "Users" : activePage === "KYC Investor Details" ? "KYC Approvals" : activePage === "Add Employee" || activePage === "Employee Details" ? "Employees" : activePage}
         onLogout={handleLogout}
         onNavigate={(page) => {
-          if (["Dashboard", "Projects", "Units", "Pricing Management", "Users", "Employees", "Careers", "KYC Approvals", "Bank Approvals", "Transactions", "Settings", "Configurations", "Home Configurations", "Support", "Notifications"].includes(page)) {
+          if (["Dashboard", "Projects", "Units", "Pricing Management", "Users", "Employees", "Careers", "KYC Approvals", "Bank Approvals", "Transactions", "Settings", "Configurations", "Home Configurations", "Site Statistics", "Support", "Notifications"].includes(page)) {
             setActivePage(page);
             if (page === "Dashboard") navigate(ROUTES.ADMIN_DASHBOARD);
             if (page === "Projects") navigate(ROUTES.ADMIN_PROJECTS);
@@ -202,6 +238,7 @@ function AdminDashboard({ initialPage = "Dashboard" }) {
             if (page === "Settings") navigate(ROUTES.ADMIN_SETTINGS);
             if (page === "Configurations") navigate(ROUTES.ADMIN_CONFIGURATIONS);
             if (page === "Home Configurations") navigate(ROUTES.ADMIN_HOME_CONFIGURATIONS);
+            if (page === "Site Statistics") navigate(ROUTES.ADMIN_SITE_STATISTICS);
             if (page === "Support") navigate(ROUTES.ADMIN_SUPPORT);
             if (page === "Notifications") navigate(ROUTES.ADMIN_NOTIFICATIONS);
           }
@@ -246,6 +283,8 @@ function AdminDashboard({ initialPage = "Dashboard" }) {
           <AdminConfigurationsPage accessToken={adminSession.accessToken} />
         ) : activePage === "Home Configurations" ? (
           <AdminHomeConfigurationsPage accessToken={adminSession.accessToken} />
+        ) : activePage === "Site Statistics" ? (
+          <SiteStatistics accessToken={adminSession.accessToken} />
         ) : activePage === "Support" ? (
           <InvestorSupportRequests staffRole="admin" />
         ) : activePage === "Notifications" ? (
