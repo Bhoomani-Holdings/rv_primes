@@ -3965,6 +3965,7 @@ require("./bankAccounts")(app, {
 });
 require("./siteStatistics")(app, { requireStaff, readDashboard });
 sectionActivity.installRoutes(app, { requireStaff, requireInvestor });
+require("./sellRequests")(app, { mongoose, requireInvestor, readDashboard });
 
 app.get("/api/health", (req, res) => {
   res.json({
