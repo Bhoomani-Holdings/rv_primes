@@ -332,6 +332,10 @@ const cleanDashboard = (dashboard) => {
 };
 
 const readDashboard = async () => cleanDashboard(await Dashboard.findById("primary"));
+
+// Section activity: records badge entries for the sidebar elements (admin and investor).
+const sectionActivity = require("./sectionActivity")({ mongoose, readDashboard });
+app.use(sectionActivity.track);
 const employeeResponse = (employee) => {
   const result = { ...employee };
   for (const field of [
@@ -3960,6 +3964,7 @@ require("./bankAccounts")(app, {
   InvestorNotification, StaffNotification, Employee
 });
 require("./siteStatistics")(app, { requireStaff, readDashboard });
+sectionActivity.installRoutes(app, { requireStaff, requireInvestor });
 
 app.get("/api/health", (req, res) => {
   res.json({

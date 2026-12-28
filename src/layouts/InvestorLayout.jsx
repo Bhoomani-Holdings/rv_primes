@@ -22,6 +22,20 @@ const investorMenuItems = [
   { name: "Support", icon: "⊙" },
 ];
 
+import { getInvestorSectionCounts, markInvestorSectionRead } from "../services/sectionActivityService";
+
+// Elements that show a badge from section activity, keyed by route. Notifications has its own count.
+const INVESTOR_SECTION_BY_PATH = {
+  [ROUTES.INVESTOR_INVESTMENTS]: "My Investments",
+  [ROUTES.EARNINGS]: "Earnings",
+  [ROUTES.WALLET]: "Wallet",
+  [ROUTES.INVESTOR_WITHDRAWALS]: "Withdrawals",
+  [ROUTES.INVESTOR_TRANSACTIONS]: "Transactions",
+  [ROUTES.INVESTOR_DOCUMENTS]: "Documents",
+  [ROUTES.INVESTOR_PROFILE]: "Profile",
+  [ROUTES.INVESTOR_SUPPORT]: "Support",
+};
+
 export default function InvestorLayout() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
@@ -65,6 +79,34 @@ export default function InvestorLayout() {
   useEffect(() => {
     setIsMobileMenuOpen(false);
   }, [pathname]);
+
+  // Badge counts for the investor elements. Opening an element clears its count.
+  const [sectionCounts, setSectionCounts] = useState({});
+  useEffect(() => {
+    const token = investor?.accessToken;
+    if (!token) return undefined;
+    let active = true;
+    const currentSection = INVESTOR_SECTION_BY_PATH[pathname];
+    const refreshSectionCounts = async () => {
+      try {
+        let counts = await getInvestorSectionCounts(token);
+        if (currentSection && counts[currentSection] > 0) {
+          counts = await markInvestorSectionRead(token, currentSection);
+        }
+        if (active) setSectionCounts(counts);
+      } catch (countError) {
+        console.error("Unable to load section counts:", countError);
+      }
+    };
+    refreshSectionCounts();
+    const interval = window.setInterval(refreshSectionCounts, 15000);
+    window.addEventListener("investor-section-activity-updated", refreshSectionCounts);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+      window.removeEventListener("investor-section-activity-updated", refreshSectionCounts);
+    };
+  }, [investor?.accessToken, pathname]);
 
   useEffect(() => {
     if (!isMobileMenuOpen) return undefined;
@@ -223,6 +265,7 @@ export default function InvestorLayout() {
         onClose={() => setIsMobileMenuOpen(false)}
         onNavigate={handleNavigate}
         onLogout={handleLogout}
+        sectionCounts={sectionCounts}
       />
       <div className="investor-main">
         <TopHeader
