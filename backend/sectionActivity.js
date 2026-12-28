@@ -201,6 +201,11 @@ module.exports = function createSectionActivity({ mongoose, readDashboard }) {
       }
     },
     {
+      method: "POST", path: /^\/api\/investor\/sell-requests$/,
+      map: (req, body) => [forAdmin("Transactions", "Sell request received",
+        `${body?.request?.projectName || "A project"}: ${body?.request?.units || ""} unit(s) offered for sale.`)]
+    },
+    {
       method: "POST", path: /^\/api\/investor\/profile-picture$/,
       map: (req) => req.investor?.userId ? [forInvestor(req.investor.userId, "Profile", "Profile photo updated", "Your profile photo was changed.")] : []
     },
