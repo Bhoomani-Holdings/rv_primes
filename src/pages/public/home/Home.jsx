@@ -12,6 +12,8 @@ import fuelEnergyImg from '../../../assets/ecosystem/fuel-energy.jpg';
 import farmlandImg from '../../../assets/ecosystem/farmland.jpg';
 import commercialImg from '../../../assets/ecosystem/commercial.jpg';
 import futureVenturesImg from '../../../assets/ecosystem/future-ventures.jpg';
+import technologyImg from '../../../assets/aboutus/d-tech.svg';
+import educationImg from '../../../assets/aboutus/d-education.svg';
 import futureVenturesVideo from '../../../assets/ecosystem/future-ventures-horizontal.mp4';
 import heroBgImg from '../../../assets/hero-bg.jpg';
 import Header from '../../../components/header/Header';
@@ -29,6 +31,7 @@ const ecosystemAssets = [
     cta: 'Learn More →',
     image: realEstateImg,
     imageKey: 'ecosystemRealEstate',
+    videoKey: 'ecosystemRealEstateVideo',
     alt: 'Residential high-rise towers',
   },
   {
@@ -39,6 +42,7 @@ const ecosystemAssets = [
     cta: 'Learn More →',
     image: fuelEnergyImg,
     imageKey: 'ecosystemFuelEnergy',
+    videoKey: 'ecosystemFuelEnergyVideo',
     alt: 'Modern fuel and EV fast-charging station',
   },
   {
@@ -49,6 +53,7 @@ const ecosystemAssets = [
     cta: 'Learn More →',
     image: farmlandImg,
     imageKey: 'ecosystemFarmland',
+    videoKey: 'ecosystemFarmlandVideo',
     alt: 'Aerial view of modern farmland with greenhouses and wind turbines',
   },
   {
@@ -59,7 +64,30 @@ const ecosystemAssets = [
     cta: 'Learn More →',
     image: commercialImg,
     imageKey: 'ecosystemCommercial',
+    videoKey: 'ecosystemCommercialVideo',
     alt: 'Commercial towers in a city business district',
+  },
+  {
+    icon: '💻',
+    name: 'Technology',
+    slug: 'technology',
+    desc: 'Digital platforms and tools supporting efficient, connected operations.',
+    cta: 'Learn More',
+    image: technologyImg,
+    imageKey: 'ecosystemTechnology',
+    videoKey: 'ecosystemTechnologyVideo',
+    alt: 'Technology and digital infrastructure illustration',
+  },
+  {
+    icon: '🎓',
+    name: 'Education',
+    slug: 'education',
+    desc: 'Exploring educational infrastructure and institutional opportunities.',
+    cta: 'Learn More',
+    image: educationImg,
+    imageKey: 'ecosystemEducation',
+    videoKey: 'ecosystemEducationVideo',
+    alt: 'Education and learning illustration',
   },
   {
     icon: '🚀',
@@ -69,6 +97,7 @@ const ecosystemAssets = [
     cta: 'Explore →',
     image: futureVenturesImg,
     imageKey: 'ecosystemFutureVentures',
+    videoKey: 'ecosystemFutureVenturesVideo',
     alt: 'Future Ventures: a plant growing inside a glass dome above a city skyline',
     fullWidth: true,
   },
@@ -141,6 +170,8 @@ export default function Home() {
   const navigate = useNavigate();
   const location = useLocation();
   const videoRefs = useRef({});
+  const storyVideoRef = useRef(null);
+  const [isStoryVideoPlaying, setIsStoryVideoPlaying] = useState(false);
   const [activeAsset, setActiveAsset] = useState(null);
   const projectsViewportRef = useRef(null);
   const introSentinelRef = useRef(null);
@@ -288,7 +319,6 @@ export default function Home() {
   };
   const displayedHomeMedia = { ...homeMedia, ...previewHomeMedia };
   const heroBackground = configuredMediaUrl(displayedHomeMedia.heroBackground) || heroBgImg;
-  const ecosystemVideo = configuredMediaUrl(displayedHomeMedia.ecosystemPreviewVideo) || futureVenturesVideo;
   const storyVideo = configuredMediaUrl(displayedHomeMedia.storyVideo);
   const statDisplay = (key, fallback) => siteStats?.[key]?.display ?? siteStats?.[key] ?? fallback;
 
@@ -409,20 +439,23 @@ export default function Home() {
               Diversified <em>Assets</em> Across Sectors
             </h2>
             <p className="ecosystem-desc">
-              Bhoomani Holdings manages a diverse portfolio spanning real estate, commercial spaces, agricultural land, and alternative energy investments. Each asset class is carefully curated to deliver sustained value and strong returns.
+              Bhoomani Holdings is building a broad ecosystem across real estate, energy, agriculture, technology and education. We explore opportunities with a long-term outlook and careful evaluation.
             </p>
           </div>
           <div className="ecosystem-grid">
-            {ecosystemAssets.map((asset) => (
-              <Link
+            {ecosystemAssets.map((asset) => {
+              const assetVideo = configuredMediaUrl(displayedHomeMedia[asset.videoKey])
+                || configuredMediaUrl(displayedHomeMedia.ecosystemPreviewVideo)
+                || futureVenturesVideo;
+              return <Link
                 to={`${ROUTES.SECTORS}/${asset.slug}`}
                 key={asset.name}
                 data-asset={asset.name}
                 className={`asset-card${asset.fullWidth ? ' full-width' : ''}${activeAsset === asset.name ? ' is-playing' : ''}`}
-                onPointerEnter={(e) => ecosystemVideo && e.pointerType !== 'touch' && playCardVideo(asset.name)}
-                onPointerLeave={(e) => ecosystemVideo && e.pointerType !== 'touch' && resetCardVideo(asset.name)}
-                onFocus={() => ecosystemVideo && playCardVideo(asset.name)}
-                onBlur={() => ecosystemVideo && resetCardVideo(asset.name)}
+                onPointerEnter={(e) => assetVideo && e.pointerType !== 'touch' && playCardVideo(asset.name)}
+                onPointerLeave={(e) => assetVideo && e.pointerType !== 'touch' && resetCardVideo(asset.name)}
+                onFocus={() => assetVideo && playCardVideo(asset.name)}
+                onBlur={() => assetVideo && resetCardVideo(asset.name)}
               >
                 <img
                   className="asset-bg"
@@ -431,7 +464,7 @@ export default function Home() {
                   loading="lazy"
                   decoding="async"
                 />
-                {ecosystemVideo && (
+                {assetVideo && (
                   <div className="asset-video-shell" aria-hidden="true">
                     <video
                       ref={(video) => {
@@ -443,7 +476,7 @@ export default function Home() {
                         }
                       }}
                       className="asset-video asset-video-backdrop"
-                      src={ecosystemVideo}
+                      src={assetVideo}
                       muted
                       loop
                       playsInline
@@ -459,13 +492,12 @@ export default function Home() {
                         }
                       }}
                       className="asset-video asset-video-foreground"
-                      src={ecosystemVideo}
+                      src={assetVideo}
                       muted
                       loop
                       playsInline
                       preload="metadata"
                     />
-                    <span className="asset-video-label">Hover preview</span>
                   </div>
                 )}
                 <div className="asset-content">
@@ -474,8 +506,8 @@ export default function Home() {
                   <div className="asset-desc">{asset.desc}</div>
                   <div className="asset-link">{asset.cta}</div>
                 </div>
-              </Link>
-            ))}
+              </Link>;
+            })}
           </div>
         </div>
       </section>
@@ -698,7 +730,29 @@ export default function Home() {
         <div className="about-right-strip">
           <div className={`about-visual${storyVideo ? ' has-video' : ''}`}>
             {storyVideo ? (
-              <video className="about-feature-video" src={storyVideo} controls playsInline preload="metadata" />
+              <>
+                <video
+                  ref={storyVideoRef}
+                  className="about-feature-video"
+                  src={storyVideo}
+                  controls={isStoryVideoPlaying}
+                  playsInline
+                  preload="metadata"
+                  onPlay={() => setIsStoryVideoPlaying(true)}
+                  onPause={() => setIsStoryVideoPlaying(false)}
+                  onEnded={() => setIsStoryVideoPlaying(false)}
+                />
+                {!isStoryVideoPlaying && (
+                  <button
+                    type="button"
+                    className="play-btn story-play-btn"
+                    aria-label="Play Building Tomorrow's Legacy video"
+                    onClick={() => storyVideoRef.current?.play().catch(() => {})}
+                  >
+                    ▶
+                  </button>
+                )}
+              </>
             ) : (
               <div className="play-btn" aria-hidden="true">▶</div>
             )}

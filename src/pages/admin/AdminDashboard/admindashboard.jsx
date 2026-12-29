@@ -34,7 +34,6 @@ import StaffNotifications from "../../../components/StaffNotifications/StaffNoti
 import useStaffNotifications from "../../../hooks/useStaffNotifications";
 
 import AdminTransactions from "../Transactions/AdminTransactions";
-import BankApprovals from "../../../components/BankApprovals/BankApprovals";
 import "./admindashboard.css";
 
 const readAdminSession = () => {
@@ -59,6 +58,7 @@ function AdminDashboard({ initialPage = "Dashboard" }) {
   const [loading, setLoading] = useState(!skipDashboardLoad);
   const [error, setError] = useState("");
   const [activePage, setActivePage] = useState(initialPage);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [pendingUserCount, setPendingUserCount] = useState(0);
 
   useEffect(() => {
@@ -191,7 +191,10 @@ function AdminDashboard({ initialPage = "Dashboard" }) {
         pendingUserCount={pendingUserCount}
         activePage={activePage === "User Details" || activePage === "Add User" ? "Users" : activePage === "KYC Investor Details" ? "KYC Approvals" : activePage === "Add Employee" || activePage === "Employee Details" ? "Employees" : activePage}
         onLogout={handleLogout}
+        isMobileOpen={isMobileMenuOpen}
+        onClose={() => setIsMobileMenuOpen(false)}
         onNavigate={(page) => {
+          setIsMobileMenuOpen(false);
           if (["Dashboard", "Projects", "Units", "Pricing Management", "Users", "Employees", "Careers", "KYC Approvals", "Bank Approvals", "Transactions", "Settings", "Configurations", "Home Configurations", "Support", "Notifications"].includes(page)) {
             setActivePage(page);
             if (page === "Dashboard") navigate(ROUTES.ADMIN_DASHBOARD);
@@ -216,6 +219,8 @@ function AdminDashboard({ initialPage = "Dashboard" }) {
         <Header
           user={adminSession}
           notificationCount={staffNotifications.unreadCount}
+          mobileMenuOpen={isMobileMenuOpen}
+          onMenuClick={() => setIsMobileMenuOpen((open) => !open)}
           onNotificationsClick={() => navigate(ROUTES.ADMIN_NOTIFICATIONS)}
         />
 
