@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import Header from '../../../components/header/Header';
 import { ROUTES } from '../../../routes/routesPath';
@@ -44,7 +44,10 @@ export default function ProjectDetails({ investorMode = false }) {
   const [error, setError] = useState('');
   const [activeMedia, setActiveMedia] = useState(0);
   const [brokenPhotos, setBrokenPhotos] = useState({});
-  const [unitCount, setUnitCount] = useState(1);
+  const [unitCount, setUnitCount] = useState('1');
+  const [descriptionExpanded, setDescriptionExpanded] = useState(false);
+  const [descriptionHasMore, setDescriptionHasMore] = useState(false);
+  const descriptionRef = useRef(null);
   const [dismissedIntroProjectId, setDismissedIntroProjectId] = useState(null);
 
   useEffect(() => {
@@ -53,7 +56,8 @@ export default function ProjectDetails({ investorMode = false }) {
     setError('');
     setActiveMedia(0);
     setBrokenPhotos({});
-    setUnitCount(1);
+    setUnitCount('1');
+    setDescriptionExpanded(false);
     window.scrollTo({ top: 0 });
     getProjectById(projectId)
       .then((data) => {
@@ -75,8 +79,30 @@ export default function ProjectDetails({ investorMode = false }) {
     };
   }, [projectId]);
 
+  useEffect(() => {
+    const descriptionElement = descriptionRef.current;
+    if (!descriptionElement || descriptionExpanded) return undefined;
+
+    const measureOverflow = () => {
+      setDescriptionHasMore(descriptionElement.scrollHeight > descriptionElement.clientHeight + 1);
+    };
+    measureOverflow();
+
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', measureOverflow);
+      return () => window.removeEventListener('resize', measureOverflow);
+    }
+
+    const observer = new ResizeObserver(measureOverflow);
+    observer.observe(descriptionElement);
+    return () => observer.disconnect();
+  }, [project?.description, descriptionExpanded]);
+
   const photos = useMemo(() => (Array.isArray(project?.photos) ? project.photos.filter(Boolean).map(apiAssetUrl) : []), [project]);
-  const videos = useMemo(() => (Array.isArray(project?.videos) ? project.videos.filter(Boolean).map(apiAssetUrl) : []), [project]);
+  const videos = useMemo(() => {
+    const projectVideos = Array.isArray(project?.videos) ? project.videos : [];
+    return [...new Set([project?.defaultVideo, ...projectVideos].filter(Boolean).map(apiAssetUrl))];
+  }, [project]);
   const category = project?.category || 'Project';
   const fallbackImage = categoryFallbackImages[category] || realEstateImg;
   const mediaCount = photos.length + videos.length;
@@ -84,17 +110,22 @@ export default function ProjectDetails({ investorMode = false }) {
   const currentPhoto = photos[activeMedia] && !brokenPhotos[activeMedia] ? photos[activeMedia] : fallbackImage;
   const name = project?.name || 'Untitled project';
   const city = project?.city || project?.location;
+  const description = typeof project?.description === 'string' ? project.description.trim() : '';
 
   const totalSqYards = project ? getTotalSqYards(project) : null;
   const availableSqYards = project ? getAvailableSqYards(project) : null;
   const totalUnits = Number(project?.totalUnits) || 0;
   const soldUnits = Number(project?.soldUnits) || 0;
   const remainingUnits = Math.max(0, totalUnits - soldUnits);
+  const maxSelectableUnits = Math.max(1, remainingUnits);
   const soldPercent = totalUnits > 0 ? Math.min(100, Math.round((soldUnits / totalUnits) * 100)) : null;
   const unitPrice = Number(project?.pricePerUnit) > 0
     ? Number(project.pricePerUnit)
     : totalUnits > 0 ? Number(project?.currentValue || 0) / totalUnits : 0;
-  const selectedUnits = Math.max(1, Math.min(unitCount, Math.max(1, remainingUnits || 1)));
+  const enteredUnitCount = Number.parseInt(unitCount, 10);
+  const selectedUnits = Number.isFinite(enteredUnitCount)
+    ? Math.max(1, Math.min(enteredUnitCount, maxSelectableUnits))
+    : 1;
   const totalAmount = selectedUnits * unitPrice;
   const landShare = totalSqYards !== null && totalUnits > 0 ? (totalSqYards / totalUnits) * selectedUnits : null;
   const estimatedAnnualReturn = totalAmount * ((Number(project?.expectedROI) || 0) / 100);
@@ -217,6 +248,33 @@ export default function ProjectDetails({ investorMode = false }) {
               <div><span>Total land area</span><strong>{totalSqYards === null ? 'Not listed' : `${formatNumber(totalSqYards, 1)} sq yd`}</strong></div>
               <div><span>Project units</span><strong>{formatNumber(totalUnits)}</strong></div>
             </div>
+            <section className="pd-project-description" aria-labelledby="pd-project-description-title">
+              <h2 id="pd-project-description-title">Project description</h2>
+              {description ? (
+                <>
+                  <p
+                    ref={descriptionRef}
+                    id={`pd-project-description-${projectId}`}
+                    className={!descriptionExpanded ? 'is-collapsed' : ''}
+                  >
+                    {description}
+                  </p>
+                  {descriptionHasMore && (
+                    <button
+                      type="button"
+                      className="pd-description-toggle"
+                      aria-expanded={descriptionExpanded}
+                      aria-controls={`pd-project-description-${projectId}`}
+                      onClick={() => setDescriptionExpanded((expanded) => !expanded)}
+                    >
+                      {descriptionExpanded ? 'Show less' : 'Read more'}
+                    </button>
+                  )}
+                </>
+              ) : (
+                <p className="pd-description-empty">Description not provided.</p>
+              )}
+            </section>
           </div>
 
           <aside className="pd-buy pd-html-investment-card" aria-label="Investment summary and unit selection">
@@ -239,9 +297,41 @@ export default function ProjectDetails({ investorMode = false }) {
               <div className="pd-html-unit-picker-head">
                 <div><strong>Select units</strong><span>{formatNumber(remainingUnits)} units remaining</span></div>
                 <div className="pd-html-counter" role="group" aria-label="Select project units">
-                  <button type="button" onClick={() => setUnitCount((count) => Math.max(1, count - 1))} disabled={selectedUnits <= 1} aria-label="Decrease units">&#8722;</button>
-                  <output aria-live="polite">{selectedUnits}</output>
-                  <button type="button" onClick={() => setUnitCount((count) => Math.min(remainingUnits || 1, count + 1))} disabled={soldOut || selectedUnits >= remainingUnits} aria-label="Increase units">+</button>
+                  <button
+                    type="button"
+                    onClick={() => setUnitCount(String(Math.max(1, selectedUnits - 1)))}
+                    disabled={selectedUnits <= 1}
+                    aria-label="Decrease units"
+                  >
+                    &#8722;
+                  </button>
+                  <input
+                    type="number"
+                    min="1"
+                    max={maxSelectableUnits}
+                    step="1"
+                    inputMode="numeric"
+                    value={unitCount}
+                    disabled={soldOut}
+                    aria-label="Number of units to invest"
+                    onChange={(event) => {
+                      const nextValue = event.target.value;
+                      if (nextValue === '') {
+                        setUnitCount('');
+                      } else if (/^\d+$/.test(nextValue)) {
+                        setUnitCount(String(Math.min(Math.max(Number(nextValue), 1), maxSelectableUnits)));
+                      }
+                    }}
+                    onBlur={() => setUnitCount(String(selectedUnits))}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setUnitCount(String(Math.min(maxSelectableUnits, selectedUnits + 1)))}
+                    disabled={soldOut || selectedUnits >= remainingUnits}
+                    aria-label="Increase units"
+                  >
+                    +
+                  </button>
                 </div>
               </div>
               <div className="pd-html-calculations">

@@ -4,6 +4,7 @@ import { ROUTES } from '../../../routes/routesPath';
 import { getProjects } from '../../../services/dashboardService';
 import { getHomeMedia } from '../../../services/homeMediaService';
 import { setPendingProject } from '../../../utils/pendingInvestProject';
+import { formatExpectedROI } from '../../../utils/formatExpectedROI';
 import { apiAssetUrl } from '../../../config/api';
 import { getSiteStats } from '../../../services/siteStatsService';
 import './Home.css';
@@ -527,7 +528,7 @@ export default function Home() {
                     <div className="project-returns">
                       <div>
                         <div className="ret-label">Expected ROI</div>
-                        <div className="ret-value">{project.expectedROI == null ? '-' : `${project.expectedROI}%`}</div>
+                        <div className="ret-value">{project.expectedROI == null ? '-' : `${formatExpectedROI(project.expectedROI)}%`}</div>
                       </div>
                       <div>
                         <div className="ret-label">Tenure</div>

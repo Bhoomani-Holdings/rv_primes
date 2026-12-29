@@ -5,6 +5,7 @@ import ProjectOverview from "../../../components/ProjectOverview/ProjectOverview
 import { createProject, getProjects, updateProject } from "../../../services/dashboardService";
 import { apiAssetUrl } from "../../../config/api";
 import { ROUTES } from "../../../routes/routesPath";
+import { formatExpectedROI } from "../../../utils/formatExpectedROI";
 import {
   AREA_UNITS,
   SQ_METERS_PER_UNIT,
@@ -202,7 +203,7 @@ const buildConfiguredProject = (form, setup, requestedAction) => {
     availableUnits: totalUnits - numericValue(form.soldUnits),
     initialValue: baseValue,
     currentValue,
-    expectedROI: annualYield,
+    expectedROI: Number(annualYield.toFixed(2)),
     tenure: tenureYears,
     pricePerUnit: unitPrice,
     totalLandArea: landArea,
@@ -238,6 +239,9 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
   const [unavailablePhotoIndexes, setUnavailablePhotoIndexes] = useState(new Set());
   const [videos, setVideos] = useState([]);
   const [videoRemovals, setVideoRemovals] = useState(new Set());
+  const [defaultVideoFile, setDefaultVideoFile] = useState(null);
+  const [deleteDefaultVideo, setDeleteDefaultVideo] = useState(false);
+  const [defaultVideoError, setDefaultVideoError] = useState("");
   const [projectDocument, setProjectDocument] = useState(null);
   const [deleteProjectDocument, setDeleteProjectDocument] = useState(false);
   const [mediaError, setMediaError] = useState("");
@@ -247,11 +251,14 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
   useEffect(() => {
     if (mode === "create") {
       setProjectsLoading(false);
+      setProjectsError("");
       return undefined;
     }
 
     let cancelled = false;
 
+    setProjectsLoading(true);
+    setProjectsError("");
     getProjects()
       .then((data) => {
         if (!cancelled) setProjects(data);
@@ -278,6 +285,9 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
       setGalleryMediaFiles({});
       setVaultDocumentFiles({});
       setVideos([]);
+      setDefaultVideoFile(null);
+      setDeleteDefaultVideo(false);
+      setDefaultVideoError("");
       setPhotoReplacements({});
       setPhotoRemovals(new Set());
       setVideoRemovals(new Set());
@@ -288,7 +298,7 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
       setDocumentError("");
       return;
     }
-    if (mode !== "edit" || projectsLoading) return;
+    if (mode !== "edit" || projectsLoading || projectId == null || projectId === "") return;
     const project = projects.find((item) => String(item.id) === String(projectId));
     if (!project) {
       setProjectsError("Project not found");
@@ -304,7 +314,7 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
       soldUnits: String(project.soldUnits ?? "0"),
       initialValue: String(project.initialValue ?? ""),
       currentValue: String(project.currentValue ?? ""),
-      expectedROI: project.expectedROI == null ? "" : String(project.expectedROI),
+      expectedROI: project.expectedROI == null ? "" : formatExpectedROI(project.expectedROI),
       tenure: project.tenure == null ? "" : String(project.tenure),
       totalLandArea: String(project.totalLandArea ?? ""),
       latitude: project.latitude == null ? "" : String(project.latitude),
@@ -316,6 +326,9 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
     setGalleryMediaFiles({});
     setVaultDocumentFiles({});
     setVideos([]);
+    setDefaultVideoFile(null);
+    setDeleteDefaultVideo(false);
+    setDefaultVideoError("");
     setPhotoReplacements({});
     setPhotoRemovals(new Set());
     setVideoRemovals(new Set());
@@ -337,6 +350,12 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
 
   const updateField = (event) => {
     setForm((current) => ({ ...current, [event.target.name]: event.target.value }));
+  };
+
+  const updateExpectedROI = (event) => {
+    const { value } = event.target;
+    if (value !== "" && !/^\d+(?:\.\d{0,2})?$/.test(value)) return;
+    setForm((current) => ({ ...current, expectedROI: value }));
   };
 
   const totalUnits = Number(form.totalUnits);
@@ -449,6 +468,26 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
       ))
     }));
     setMediaError("");
+  };
+
+  const selectDefaultVideo = (event) => {
+    const file = event.target.files?.[0] || null;
+    event.target.value = "";
+    if (!file) return;
+
+    const extension = file.name.split(".").pop()?.toLowerCase();
+    if (!["mp4", "webm", "mov"].includes(extension)) {
+      setDefaultVideoError("Unsupported video format. Use MP4, WEBM, or MOV.");
+      return;
+    }
+    if (file.size > 50 * 1024 * 1024) {
+      setDefaultVideoError("Video size must be less than 50 MB.");
+      return;
+    }
+
+    setDefaultVideoFile(file);
+    setDeleteDefaultVideo(false);
+    setDefaultVideoError("");
   };
 
   const clearGalleryMedia = (index) => {
@@ -592,6 +631,10 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
 
   const handleSubmit = async (event) => {
     event.preventDefault();
+    if (defaultVideoError) {
+      setError(defaultVideoError);
+      return;
+    }
     setSaving(true);
     setError("");
 
@@ -657,7 +700,9 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
           [...videoRemovals],
           galleryPhotos,
           galleryVideos,
-          vaultDocuments
+          vaultDocuments,
+          defaultVideoFile,
+          deleteDefaultVideo
         );
         onProjectUpdated(result);
       } else {
@@ -666,6 +711,7 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
           photos: photos.map(({ file }) => file),
           videos: videos.map(({ file }) => file),
           projectDocument,
+          defaultVideo: defaultVideoFile,
           galleryPhotos,
           galleryVideos,
           vaultDocuments
@@ -683,13 +729,17 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
       });
       setPhotos([]);
       setVideos([]);
+      setDefaultVideoFile(null);
+      setDeleteDefaultVideo(false);
       setProjectDocument(null);
       setDeleteProjectDocument(false);
       setPhotoReplacements({});
       setPhotoRemovals(new Set());
       setVideoRemovals(new Set());
       setMediaError("");
+      setDefaultVideoError("");
       setDocumentError("");
+      setProjectsError("");
       navigate(basePath);
     } catch (submitError) {
       setError(submitError.message || "Unable to save project");
@@ -756,6 +806,12 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
               restoreExistingVideo={restoreExistingVideo}
               setUnavailablePhotoIndexes={setUnavailablePhotoIndexes}
               mediaError={mediaError}
+              defaultVideoFile={defaultVideoFile}
+              setDefaultVideoFile={setDefaultVideoFile}
+              deleteDefaultVideo={deleteDefaultVideo}
+              setDeleteDefaultVideo={setDeleteDefaultVideo}
+              defaultVideoError={defaultVideoError}
+              selectDefaultVideo={selectDefaultVideo}
               projectDocument={projectDocument}
               setProjectDocument={setProjectDocument}
               setDeleteProjectDocument={setDeleteProjectDocument}
@@ -1117,11 +1173,11 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
                   Expected ROI (%)
                   <input
                     name="expectedROI"
-                    type="number"
-                    min="0"
-                    step="0.01"
+                    type="text"
+                    inputMode="decimal"
+                    pattern="\d+(\.\d{0,2})?"
                     value={form.expectedROI}
-                    onChange={updateField}
+                    onChange={updateExpectedROI}
                   />
                 </label>
                 <label>

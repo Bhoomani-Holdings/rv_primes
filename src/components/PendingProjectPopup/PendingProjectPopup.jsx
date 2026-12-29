@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { FiShoppingCart, FiX } from 'react-icons/fi';
 import { ROUTES } from '../../routes/routesPath';
 import { apiAssetUrl } from '../../config/api';
+import { formatExpectedROI } from '../../utils/formatExpectedROI';
 import { clearPopupProject, getPopupProject } from '../../utils/pendingInvestProject';
 import './PendingProjectPopup.css';
 
@@ -42,7 +43,7 @@ export default function PendingProjectPopup() {
             {[project.category, place].filter(Boolean).join(' • ')}
           </p>
           <div className="ppp-stats">
-            <div><span>Expected ROI</span><strong>{project.expectedROI == null ? '-' : `${project.expectedROI}%`}</strong></div>
+            <div><span>Expected ROI</span><strong>{project.expectedROI == null ? '-' : `${formatExpectedROI(project.expectedROI)}%`}</strong></div>
             <div><span>Tenure</span><strong>{project.tenure == null ? '-' : `${project.tenure} ${Number(project.tenure) === 1 ? 'Year' : 'Yrs'}`}</strong></div>
           </div>
           <div className="ppp-actions">

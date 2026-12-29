@@ -150,6 +150,7 @@ export const createProject = async ({
   photos,
   videos,
   projectDocument,
+  defaultVideo,
   galleryPhotos = [],
   galleryVideos = [],
   vaultDocuments = []
@@ -158,6 +159,7 @@ export const createProject = async ({
   formData.append("project", JSON.stringify(project));
   photos.forEach((photo) => formData.append("photos", photo));
   videos.forEach((video) => formData.append("videos", video));
+  if (defaultVideo) formData.append("defaultVideo", defaultVideo);
   galleryPhotos.forEach(({ file }) => formData.append("galleryPhotos", file));
   galleryVideos.forEach(({ file }) => formData.append("galleryVideos", file));
   vaultDocuments.forEach(({ file }) => formData.append("vaultDocuments", file));
@@ -206,11 +208,13 @@ export const updateProject = async (
   videoRemovals = [],
   galleryPhotos = [],
   galleryVideos = [],
-  vaultDocuments = []
+  vaultDocuments = [],
+  defaultVideo = null,
+  deleteDefaultVideo = false
 ) => {
   const headers = {};
   let body = JSON.stringify(updates);
-  if (photoReplacements.length > 0 || appendedPhotos.length > 0 || videos.length > 0 || photoRemovals.length > 0 || videoRemovals.length > 0 || projectDocument || deleteProjectDocument || galleryPhotos.length > 0 || galleryVideos.length > 0 || vaultDocuments.length > 0) {
+  if (photoReplacements.length > 0 || appendedPhotos.length > 0 || videos.length > 0 || photoRemovals.length > 0 || videoRemovals.length > 0 || projectDocument || deleteProjectDocument || galleryPhotos.length > 0 || galleryVideos.length > 0 || vaultDocuments.length > 0 || defaultVideo || deleteDefaultVideo) {
     body = new FormData();
     body.append("project", JSON.stringify(updates));
     if (photoReplacements.length > 0) {
@@ -222,6 +226,7 @@ export const updateProject = async (
     photoReplacements.forEach(({ file }) => body.append("photos", file));
     appendedPhotos.forEach((photo) => body.append("photos", photo));
     videos.forEach((video) => body.append("videos", video));
+    if (defaultVideo) body.append("defaultVideo", defaultVideo);
     galleryPhotos.forEach(({ file }) => body.append("galleryPhotos", file));
     galleryVideos.forEach(({ file }) => body.append("galleryVideos", file));
     vaultDocuments.forEach(({ file }) => body.append("vaultDocuments", file));
@@ -236,6 +241,7 @@ export const updateProject = async (
     }
     if (projectDocument) body.append("projectDocument", projectDocument);
     if (deleteProjectDocument) body.append("deleteProjectDocument", "true");
+    if (deleteDefaultVideo) body.append("deleteDefaultVideo", "true");
   } else {
     headers["Content-Type"] = "application/json";
   }

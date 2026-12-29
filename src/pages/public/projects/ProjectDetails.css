@@ -44,6 +44,14 @@
 .pd-html-quick-facts > div { display: grid; gap: .3rem; padding: .85rem 1rem; border: 1px solid var(--line); border-radius: 13px; background: var(--surface); box-shadow: 0 4px 16px -4px rgba(44,30,22,.06); }
 .pd-html-quick-facts span { color: var(--bronze-dark); font-size: .62rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
 .pd-html-quick-facts strong { color: var(--walnut); font-size: .85rem; }
+.pd-project-description { min-width: 0; padding: .9rem 1rem; border: 1px solid var(--line); border-radius: 13px; background: var(--surface); box-shadow: 0 4px 16px -4px rgba(44,30,22,.06); }
+.pd-project-description h2 { margin: 0 0 .45rem; color: var(--bronze-dark); font-size: .65rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+.pd-project-description p { margin: 0; color: var(--muted); font-size: .8rem; line-height: 1.65; white-space: pre-line; overflow-wrap: anywhere; }
+.pd-project-description p.is-collapsed { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 4; }
+.pd-project-description .pd-description-empty { color: var(--muted); font-style: italic; }
+.pd-description-toggle { margin-top: .45rem; padding: 0; border: 0; color: var(--bronze-dark); background: transparent; font-size: .75rem; font-weight: 750; }
+.pd-description-toggle:hover { text-decoration: underline; }
+.pd-description-toggle:focus-visible { outline: 2px solid var(--bronze); outline-offset: 3px; }
 .pd-buy { position: sticky; top: 84px; min-width: 0; padding: clamp(1.2rem, 2.2vw, 1.65rem); border: 1px solid var(--line); border-radius: 18px; background: var(--surface); box-shadow: 0 12px 32px -12px rgba(44,30,22,.12); }
 .pd-html-card-title { display: flex; align-items: flex-start; justify-content: space-between; gap: .8rem; }
 .pd-html-card-title h2 { margin: 0; color: var(--walnut); font: 600 1.35rem/1.25 Georgia, "Times New Roman", serif; }
@@ -64,7 +72,11 @@
 .pd-html-counter button { display: grid; width: 36px; height: 36px; place-items: center; border: 1px solid var(--line); border-radius: 50%; color: var(--walnut); background: var(--surface); font-size: 1.1rem; font-weight: 750; transition: border .2s, color .2s; }
 .pd-html-counter button:hover:not(:disabled) { border-color: var(--bronze); color: var(--bronze-dark); }
 .pd-html-counter button:disabled { opacity: .4; }
-.pd-html-counter output { min-width: 1.4rem; color: var(--walnut); font-size: 1.1rem; font-weight: 800; text-align: center; }
+.pd-html-counter input { box-sizing: border-box; width: 54px; height: 36px; padding: 0 .25rem; border: 1px solid var(--line); border-radius: 10px; color: var(--walnut); background: var(--surface); font-size: 1.05rem; font-weight: 800; text-align: center; }
+.pd-html-counter input:focus-visible { border-color: var(--bronze); outline: 2px solid rgba(184,138,68,.25); outline-offset: 1px; }
+.pd-html-counter input:disabled { opacity: .55; }
+.pd-html-counter input::-webkit-inner-spin-button, .pd-html-counter input::-webkit-outer-spin-button { margin: 0; appearance: none; }
+.pd-html-counter input { appearance: textfield; }
 .pd-html-calculations { display: grid; gap: .65rem; margin-top: .9rem; padding-top: .85rem; border-top: 1px solid var(--line); }
 .pd-html-calculations > div { display: flex; justify-content: space-between; gap: 1rem; font-size: .77rem; }
 .pd-html-calculations span { color: var(--muted); }
