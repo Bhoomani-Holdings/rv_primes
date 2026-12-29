@@ -1,4 +1,4 @@
-import React from 'react';
+import { useEffect, useState } from 'react';
 import './FeaturedIn.css';
 import economicTimesImg from '../../assets/featured/economic-times.svg';
 import moneycontrolImg from '../../assets/featured/moneycontrol.svg';
@@ -16,15 +16,30 @@ const outlets = [
 ];
 
 export default function FeaturedIn({ homeMedia = {} }) {
+  const [selectedOutlet, setSelectedOutlet] = useState(null);
   const configuredOutlets = outlets.map((outlet) => {
     const configuredImage = homeMedia[outlet.mediaKey]?.url || homeMedia[outlet.mediaKey];
     return {
       ...outlet,
       image: configuredImage ? apiAssetUrl(configuredImage) : outlet.image,
+      popupImage: homeMedia[`${outlet.mediaKey}Popup`]?.url
+        ? apiAssetUrl(homeMedia[`${outlet.mediaKey}Popup`].url)
+        : homeMedia[`${outlet.mediaKey}Popup`]
+          ? apiAssetUrl(homeMedia[`${outlet.mediaKey}Popup`])
+          : '',
     };
   });
   // Duplicate the list so the logo marquee loops without a visible jump.
   const loop = [...configuredOutlets, ...configuredOutlets];
+
+  useEffect(() => {
+    if (!selectedOutlet) return undefined;
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape') setSelectedOutlet(null);
+    };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [selectedOutlet]);
 
   return (
     <div className="featured-in" role="region" aria-label="As featured in">
@@ -37,12 +52,52 @@ export default function FeaturedIn({ homeMedia = {} }) {
               key={`${outlet.name}-${i}`}
               aria-hidden={i >= outlets.length ? 'true' : undefined}
             >
-              <img src={outlet.image} alt="" loading="lazy" decoding="async" />
-              <span className="featured-card-name">{outlet.name}</span>
+              <button
+                type="button"
+                className="featured-card-button"
+                aria-label={`View ${outlet.name} image`}
+                tabIndex={i >= outlets.length ? -1 : 0}
+                onClick={() => setSelectedOutlet(outlet)}
+              >
+                <img src={outlet.image} alt="" loading="lazy" decoding="async" />
+                <span className="featured-card-name">{outlet.name}</span>
+              </button>
             </li>
           ))}
         </ul>
       </div>
+      {selectedOutlet && (
+        <div
+          className="featured-image-modal"
+          role="presentation"
+          onClick={() => setSelectedOutlet(null)}
+        >
+          <div
+            className="featured-image-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`${selectedOutlet.name} image`}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <button
+              type="button"
+              className="featured-image-close"
+              aria-label="Close image"
+              onClick={() => setSelectedOutlet(null)}
+            >
+              ×
+            </button>
+            {selectedOutlet.popupImage ? (
+              <img src={selectedOutlet.popupImage} alt={`${selectedOutlet.name} feature`} />
+            ) : (
+              <p className="featured-image-missing">
+                Add a popup image for {selectedOutlet.name} in Home Configurations.
+              </p>
+            )}
+            <span>{selectedOutlet.name}</span>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

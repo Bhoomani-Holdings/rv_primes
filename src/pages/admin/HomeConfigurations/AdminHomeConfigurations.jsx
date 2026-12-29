@@ -8,6 +8,7 @@ import {
   saveHomeMediaSlot,
   saveProjectCover,
 } from "../../../services/homeMediaService";
+import SiteStatistics from "../SiteStatistics/SiteStatistics";
 import "./AdminHomeConfigurations.css";
 
 const mediaUrl = (media) => {
@@ -327,6 +328,14 @@ export default function AdminHomeConfigurations({ accessToken }) {
           )}
         </>
       )}
+
+      <div className="home-configurations-section-heading">
+        <div>
+          <h2>Site statistics</h2>
+          <p>Manage the statistics displayed across the website.</p>
+        </div>
+      </div>
+      <SiteStatistics accessToken={accessToken} />
     </section>
   );
 }

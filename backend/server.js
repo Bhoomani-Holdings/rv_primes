@@ -449,14 +449,28 @@ const homeMediaSlotTypes = {
   ecosystemFuelEnergy: "image",
   ecosystemFarmland: "image",
   ecosystemCommercial: "image",
+  ecosystemTechnology: "image",
+  ecosystemEducation: "image",
   ecosystemFutureVentures: "image",
+  ecosystemRealEstateVideo: "video",
+  ecosystemFuelEnergyVideo: "video",
+  ecosystemFarmlandVideo: "video",
+  ecosystemCommercialVideo: "video",
+  ecosystemTechnologyVideo: "video",
+  ecosystemEducationVideo: "video",
+  ecosystemFutureVenturesVideo: "video",
   ecosystemPreviewVideo: "video",
   storyVideo: "video",
   pressEconomicTimes: "image",
   pressMoneycontrol: "image",
   pressLiveMint: "image",
   pressBusinessToday: "image",
-  pressEntrepreneur: "image"
+  pressEntrepreneur: "image",
+  pressEconomicTimesPopup: "image",
+  pressMoneycontrolPopup: "image",
+  pressLiveMintPopup: "image",
+  pressBusinessTodayPopup: "image",
+  pressEntrepreneurPopup: "image"
 };
 const isHomeMediaSlot = (slot) => Object.prototype.hasOwnProperty.call(homeMediaSlotTypes, slot);
 

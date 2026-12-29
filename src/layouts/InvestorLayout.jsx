@@ -193,10 +193,6 @@ export default function InvestorLayout() {
   const kycApproved = accessStatus
     ? Boolean(accessStatus.kycApproved)
     : sessionKycApproved;
-  const paymentCompleted = accessStatus
-    ? Boolean(accessStatus.paymentCompleted)
-    : Boolean(investor.paymentCompleted);
-
   if (accessLoading && !isKycStatusPage && !isPaymentPage) {
     return (
       <div className="investor-layout" style={{ display: "grid", placeItems: "center", minHeight: "40vh" }}>
@@ -207,11 +203,6 @@ export default function InvestorLayout() {
 
   if (!kycApproved && !isKycStatusPage) {
     return <Navigate to={ROUTES.INVESTOR_KYC_APPROVALS} replace />;
-  }
-
-  // After KYC approval, only payment gateway until payment is done
-  if (kycApproved && !paymentCompleted && !isPaymentPage && !isKycStatusPage) {
-    return <Navigate to={ROUTES.INVESTOR_PAYMENT} replace />;
   }
 
   // Payment page is full-screen (no sidebar)
