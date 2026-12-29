@@ -64,7 +64,6 @@ function AdminDashboard({ initialPage = "Dashboard" }) {
   const [loading, setLoading] = useState(!skipDashboardLoad);
   const [error, setError] = useState("");
   const [dashboardReloadKey, setDashboardReloadKey] = useState(0);
-  const [activePage, setActivePage] = useState(initialPage);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [pendingUserCount, setPendingUserCount] = useState(0);
 
