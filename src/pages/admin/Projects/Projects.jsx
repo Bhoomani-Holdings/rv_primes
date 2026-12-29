@@ -8,6 +8,7 @@ import { ROUTES } from "../../../routes/routesPath";
 import { formatExpectedROI } from "../../../utils/formatExpectedROI";
 import {
   AREA_UNITS,
+  SQ_METERS_PER_UNIT,
   buildUnitList,
   calculateForUnits,
   filterUnitList,
@@ -15,6 +16,8 @@ import {
   parsePositive,
   sanitizeNumberInput
 } from "./landCalculator";
+import ProjectCreateForm from "./ProjectCreateForm";
+import { createEmptyProjectSetup, createProjectSetupFromProject } from "./projectCreateSetup";
 import "./projects.css";
 
 const emptyForm = {
@@ -225,10 +228,14 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
   const [projectsLoading, setProjectsLoading] = useState(mode !== "create");
   const [projectsError, setProjectsError] = useState("");
   const [form, setForm] = useState(emptyForm);
+  const [projectSetup, setProjectSetup] = useState(createEmptyProjectSetup);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [photos, setPhotos] = useState([]);
+  const [galleryMediaFiles, setGalleryMediaFiles] = useState({});
+  const [vaultDocumentFiles, setVaultDocumentFiles] = useState({});
   const [photoReplacements, setPhotoReplacements] = useState({});
+  const [photoRemovals, setPhotoRemovals] = useState(new Set());
   const [unavailablePhotoIndexes, setUnavailablePhotoIndexes] = useState(new Set());
   const [videos, setVideos] = useState([]);
   const [videoRemovals, setVideoRemovals] = useState(new Set());
@@ -238,6 +245,7 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
   const [projectDocument, setProjectDocument] = useState(null);
   const [deleteProjectDocument, setDeleteProjectDocument] = useState(false);
   const [mediaError, setMediaError] = useState("");
+  const [documentError, setDocumentError] = useState("");
   const previewUrls = useRef(new Set());
 
   useEffect(() => {
@@ -279,10 +287,13 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
       setDeleteDefaultVideo(false);
       setDefaultVideoError("");
       setPhotoReplacements({});
+      setPhotoRemovals(new Set());
+      setVideoRemovals(new Set());
       setUnavailablePhotoIndexes(new Set());
       setProjectDocument(null);
       setDeleteProjectDocument(false);
       setError("");
+      setDocumentError("");
       return;
     }
     if (mode !== "edit" || projectsLoading || projectId == null || projectId === "") return;
@@ -315,10 +326,13 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
     setDeleteDefaultVideo(false);
     setDefaultVideoError("");
     setPhotoReplacements({});
+    setPhotoRemovals(new Set());
+    setVideoRemovals(new Set());
     setUnavailablePhotoIndexes(new Set());
     setProjectDocument(null);
     setDeleteProjectDocument(false);
     setMediaError("");
+    setDocumentError("");
   }, [mode, projectId, projects, projectsLoading]);
 
   useEffect(() => () => {
@@ -583,6 +597,31 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
     });
   };
 
+  const removeExistingPhoto = (index) => {
+    clearPhotoReplacement(index);
+    setPhotoRemovals((current) => new Set(current).add(index));
+  };
+
+  const restoreExistingPhoto = (index) => {
+    setPhotoRemovals((current) => {
+      const next = new Set(current);
+      next.delete(index);
+      return next;
+    });
+  };
+
+  const removeExistingVideo = (index) => {
+    setVideoRemovals((current) => new Set(current).add(index));
+  };
+
+  const restoreExistingVideo = (index) => {
+    setVideoRemovals((current) => {
+      const next = new Set(current);
+      next.delete(index);
+      return next;
+    });
+  };
+
   const handleSubmit = async (event) => {
     event.preventDefault();
     if (defaultVideoError) {
@@ -593,21 +632,50 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
     setError("");
 
     try {
-      const project = {
-        ...form,
-        totalUnits,
-        soldUnits,
-        availableUnits: totalUnits - soldUnits,
-        initialValue,
-        currentValue,
-        expectedROI,
-        tenure,
-        pricePerUnit,
-        totalLandArea,
-        unitsPerArea,
-        latitude: form.latitude === "" ? null : Number(form.latitude),
-        longitude: form.longitude === "" ? null : Number(form.longitude)
-      };
+      const project = mode === "create" || mode === "edit"
+        ? buildConfiguredProject(
+          form,
+          projectSetup,
+          mode === "edit" ? "update" : event.nativeEvent?.submitter?.value
+        )
+        : {
+          ...form,
+          totalUnits,
+          soldUnits,
+          availableUnits: totalUnits - soldUnits,
+          initialValue,
+          currentValue,
+          expectedROI,
+          tenure,
+          pricePerUnit,
+          totalLandArea,
+          unitsPerArea,
+          latitude: form.latitude === "" ? null : Number(form.latitude),
+          longitude: form.longitude === "" ? null : Number(form.longitude)
+        };
+      const galleryUploads = Object.entries(galleryMediaFiles).map(([mediaIndex, file]) => {
+        const rowIndex = Number(mediaIndex);
+        const item = projectSetup.mediaGallery[rowIndex];
+        const index = projectSetup.mediaGallery
+          .slice(0, rowIndex + 1)
+          .filter((row, sourceIndex) => row.title.trim() || row.url.trim() || galleryMediaFiles[sourceIndex])
+          .length - 1;
+        return { file, index, type: item?.type };
+      });
+      const galleryPhotos = galleryUploads
+        .filter(({ type }) => type === "Image")
+        .map(({ file, index }) => ({ file, index }));
+      const galleryVideos = galleryUploads
+        .filter(({ type }) => type === "Video")
+        .map(({ file, index }) => ({ file, index }));
+      const vaultDocuments = Object.entries(vaultDocumentFiles).map(([documentIndex, file]) => {
+        const rowIndex = Number(documentIndex);
+        const index = projectSetup.documentsVault
+          .slice(0, rowIndex + 1)
+          .filter((row, sourceIndex) => row.title.trim() || row.url.trim() || vaultDocumentFiles[sourceIndex])
+          .length - 1;
+        return { file, index };
+      });
       if (mode === "edit") {
         const replacements = Object.entries(photoReplacements).map(([index, replacement]) => ({
           index: Number(index),
@@ -656,6 +724,10 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
       setProjectDocument(null);
       setDeleteProjectDocument(false);
       setPhotoReplacements({});
+      setPhotoRemovals(new Set());
+      setVideoRemovals(new Set());
+      setGalleryMediaFiles({});
+      setVaultDocumentFiles({});
       setMediaError("");
       setDefaultVideoError("");
       setDocumentError("");
@@ -1388,8 +1460,10 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
                 </button>
               </div>
             </form>
-          </section>
-          ))}
+            </>
+          )}
+        </section>
+      ))}
     </section>
   );
 }
