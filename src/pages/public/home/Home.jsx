@@ -175,6 +175,7 @@ export default function Home() {
   const projectsViewportRef = useRef(null);
   const [projects, setProjects] = useState([]);
   const [homeMedia, setHomeMedia] = useState({});
+  const [previewHomeMedia] = useState({});
   const [projectsLoading, setProjectsLoading] = useState(true);
   const [projectsError, setProjectsError] = useState('');
   const [isSignupStepsOpen, setIsSignupStepsOpen] = useState(false);
@@ -244,8 +245,6 @@ export default function Home() {
   const displayedHomeMedia = { ...homeMedia, ...previewHomeMedia };
   const heroBackground = configuredMediaUrl(displayedHomeMedia.heroBackground) || heroBgImg;
   const storyVideo = configuredMediaUrl(displayedHomeMedia.storyVideo);
-  const statDisplay = (key, fallback) => siteStats?.[key]?.display ?? siteStats?.[key] ?? fallback;
-
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.IntersectionObserver !== 'function') return undefined;
     const touchOnly = window.matchMedia('(hover: none)').matches || window.matchMedia('(pointer: coarse)').matches;
