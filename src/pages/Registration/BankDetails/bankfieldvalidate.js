@@ -98,4 +98,8 @@ export const validateField = (event, formData, setFormData) => {
     setFormData(updatedFormData);
 };
 
+const getFormData = () => {
+
+}
+
 

@@ -1,18 +1,16 @@
-import { useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { FiBell, FiMessageCircle, FiX } from "react-icons/fi";
 import bhoomaniLogo from "../../assets/bhoomani-logo.png";
-import { ROUTES } from "../../routes/routesPath";
 import "./Sidebar.css";
 
 const adminItems = [
   { name: "Dashboard", icon: "⌂" }, { name: "Projects", icon: "▦" },
   { name: "Units", icon: "▣" }, { name: "Pricing Management", icon: "◇" },
   { name: "Users", icon: "♙" }, { name: "Employees", icon: "♙" },
-  { name: "Careers", icon: "▤" }, { name: "KYC Approvals", icon: "✓" },
-  { name: "Bank Approvals", icon: "✓" },
+  { name: "Careers", icon: "▤" }, { name: "KYC Approvals", icon: "✓" }, { name: "Bank Approvals", icon: "✓" },
   { name: "Transactions", icon: "◇" }, { name: "Reports", icon: "▥" },
   { name: "Settings", icon: "⚙" }, { name: "Configurations", icon: "⌘" },
-  { name: "Home Configurations", icon: "▧" }, { name: "Site Statistics", icon: "▲" },
+  { name: "Home Configurations", icon: "▧" },
   { name: "Support", icon: <FiMessageCircle aria-hidden="true" /> },
   { name: "Notifications", icon: "♧", notification: 3 }
 ];
@@ -23,19 +21,12 @@ function Sidebar({
   onLogout,
   menuItems = adminItems,
   brand = "Bhoomani Holdings",
-  logoTo = ROUTES.HOME,
   isMobileOpen = false,
   onClose,
   notificationCount,
-  pendingUserCount = 0
+  pendingUserCount = 0,
+  sectionCounts = {}
 }) {
-  const navigate = useNavigate();
-
-  const handleBrandClick = () => {
-    if (onClose) onClose();
-    navigate(logoTo);
-  };
-
   return (
     <>
       {isMobileOpen && (
@@ -52,15 +43,10 @@ function Sidebar({
         aria-label="Primary navigation"
       >
         <div className="logo">
-          <button
-            className="logo-brand"
-            type="button"
-            onClick={handleBrandClick}
-            aria-label={`Go to ${brand} dashboard`}
-          >
+          <Link to="/" className="logo-home" aria-label="Go to home page">
             <img className="logo-image" src={bhoomaniLogo} alt="" />
             <span className="logo-text">{brand}</span>
-          </button>
+          </Link>
           {onClose && (
             <button
               className="sidebar-close"
@@ -78,9 +64,11 @@ function Sidebar({
               ? notificationCount
               : item.name === "Users"
                 ? pendingUserCount
-                : item.notification;
+                : Object.prototype.hasOwnProperty.call(sectionCounts, item.name)
+                  ? sectionCounts[item.name]
+                  : item.notification;
             return (
-              <button key={item.name} type="button" className={`menu-item ${activePage === item.name ? "active" : ""}`} onClick={() => onNavigate(item.name)}>
+              <button key={item.name} type="button" className={`menu-item ${activePage === item.name ? "active" : ""}`} onClick={() => { onNavigate(item.name); onClose?.(); }}>
                 <span className="menu-icon">
                   {item.name === "Notifications" ? <FiBell aria-hidden="true" /> : item.icon}
                 </span>
@@ -89,7 +77,7 @@ function Sidebar({
               </button>
             );
           })}
-          <button type="button" className="menu-item logout" onClick={onLogout}>
+          <button type="button" className="menu-item logout" onClick={() => { onLogout(); onClose?.(); }}>
             <span className="menu-icon">↪</span><span>Logout</span>
           </button>
         </nav>

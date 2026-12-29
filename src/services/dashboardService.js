@@ -220,11 +220,7 @@ export const updateProject = async (
     if (photoReplacements.length > 0) {
       body.append("photoReplacementIndices", JSON.stringify(photoReplacements.map(({ index }) => index)));
     }
-    if (photoRemovals.length > 0) body.append("photoRemoveIndices", JSON.stringify(photoRemovals));
-    if (videoRemovals.length > 0) body.append("videoRemoveIndices", JSON.stringify(videoRemovals));
-    if (appendedPhotos.length > 0) body.append("photoAppendCount", String(appendedPhotos.length));
     photoReplacements.forEach(({ file }) => body.append("photos", file));
-    appendedPhotos.forEach((photo) => body.append("photos", photo));
     videos.forEach((video) => body.append("videos", video));
     if (defaultVideo) body.append("defaultVideo", defaultVideo);
     galleryPhotos.forEach(({ file }) => body.append("galleryPhotos", file));

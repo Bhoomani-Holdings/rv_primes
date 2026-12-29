@@ -45,7 +45,6 @@ function TopHeader({ user, role = "admin", notificationCount = 0, cartCount = 0,
             {mobileMenuOpen ? <FiX aria-hidden="true" /> : <FiMenu aria-hidden="true" />}
           </button>
         )}
-        <div className="mobile-title">Bhoomani Holdings</div>
       </div>
 
       <UniversalSearch role={role} />

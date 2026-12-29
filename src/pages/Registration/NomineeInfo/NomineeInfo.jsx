@@ -1,5 +1,5 @@
 import styles from './NomineeInfo.module.css'
-import { useState } from 'react'
+import React, { useState } from 'react'
 import { useNavigate } from "react-router-dom"
 import { useSelector, useDispatch } from 'react-redux'
 import NomineeInfoConfiguration from "./NomineeInfoConfiguration.json"
@@ -10,24 +10,17 @@ import { Select } from "../../../components/forms/Select/Select"
 import { saveNomineeInfo } from '../../../store/slices/RegistartionSlice.js'
 import { updateUserNomineeDetails } from '../../../services/userService.js'
 
-function NomineeInfo({
-    investorMode = false,
-    onCancel,
-    onInvestorNomineeSubmitted,
-    staffCustomerEmail = "",
-    onStaffNomineeSubmitted
-}) {
+function NomineeInfo({ investorMode = false, onCancel, onInvestorNomineeSubmitted, staffCustomerEmail = "", onStaffNomineeSubmitted }) {
     const staffMode = Boolean(staffCustomerEmail)
 
     const navigate = useNavigate()
     const dispatch = useDispatch()
 
-    const [emptyNomineeInfo] = useState({})
     // Redux saved data
     const registrationNomineeInfo = useSelector(
         state => state.registration?.nomineeInfo || {}
     )
-    const savedData = staffMode ? emptyNomineeInfo : registrationNomineeInfo
+    const savedData = staffMode ? {} : registrationNomineeInfo
     const [isSubmitting, setIsSubmitting] = useState(false)
     const [submitError, setSubmitError] = useState("")
 
@@ -95,7 +88,7 @@ function NomineeInfo({
             return
         }
 
-        if (!staffMode) dispatch(saveNomineeInfo(dataObj))
+        dispatch(saveNomineeInfo(dataObj))
 
         if (investorMode) {
             try {
@@ -123,20 +116,6 @@ function NomineeInfo({
             return
         }
 
-        if (staffMode) {
-            try {
-                setIsSubmitting(true)
-                setSubmitError("")
-                const updatedUser = await updateUserNomineeDetails(staffCustomerEmail, dataObj)
-                onStaffNomineeSubmitted?.(updatedUser)
-            } catch (error) {
-                setSubmitError(error.message || "Unable to save nominee details")
-            } finally {
-                setIsSubmitting(false)
-            }
-            return
-        }
-
         navigate('/bank_details')
     }
 
@@ -147,7 +126,7 @@ function NomineeInfo({
         >
 
             <h2 className={styles.nomineeTitle}>
-                {investorMode || staffMode ? "Nominee Details" : "Nominee Information"}
+                {investorMode ? "Nominee Details" : "Nominee Information"}
             </h2>
 
             <p className={styles.nomineeSubtitle}>
@@ -195,7 +174,7 @@ function NomineeInfo({
                     type="button"
                     onClick={handlePrev}
                 >
-                    {investorMode || staffMode ? "Cancel" : "Previous"}
+                    {staffMode ? "Back to KYC documents" : investorMode ? "Back" : "Previous"}
                 </button>
 
                 <button
@@ -203,7 +182,7 @@ function NomineeInfo({
                     className={styles.nextBtn}
                     disabled={isSubmitting}
                 >
-                    {isSubmitting ? "Saving..." : investorMode || staffMode ? "Submit nominee details" : "Next"}
+                    {isSubmitting ? "Saving..." : staffMode ? "Save & continue to bank details" : investorMode ? "Submit nominee details" : "Next"}
                 </button>
 
             </div>

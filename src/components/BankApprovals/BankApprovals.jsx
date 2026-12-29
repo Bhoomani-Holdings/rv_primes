@@ -25,7 +25,6 @@ export default function BankApprovals({ staffRole }) {
 
   const load = useCallback(async () => {
     setRows(null);
-    setError("");
     try {
       setRows(await request(staffRole, `?status=${status}`));
     } catch (loadError) {
@@ -34,7 +33,7 @@ export default function BankApprovals({ staffRole }) {
     }
   }, [staffRole, status]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { setError(""); load(); }, [load]);
 
   const review = async (row, decision) => {
     let reason = "";
