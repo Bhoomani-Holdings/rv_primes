@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   FiActivity,
@@ -20,9 +20,11 @@ import {
 import {
   getInvestorEarnings,
   getInvestorInvestments,
+  getInvestorSellRequests,
   getInvestorTransactions,
   getInvestorWallet,
 } from '../../../services/investorService';
+import SellUnitsDialog from './SellUnitsDialog';
 import { getProjects } from '../../../services/dashboardService';
 import { apiAssetUrl } from '../../../config/api';
 import { ROUTES } from '../../../routes/routesPath';
@@ -89,7 +91,13 @@ function EmptyPanel({ icon: Icon, children }) {
   );
 }
 
-function ProjectCard({ project }) {
+// Holdings are matched to projects by name. Sell is offered only for projects with units (not lease-type).
+const sellNameKey = (name) => String(name || '').trim().toLowerCase();
+const isSellableProject = (project) =>
+  Number(project.totalUnits) > 0 && String(project.projectType || '').trim().toLowerCase() !== 'leasing';
+
+function ProjectCard({ project, ownedUnits = 0, pendingSell = null, onSellRequested }) {
+  const [sellOpen, setSellOpen] = useState(false);
   const { items: cartItems, addItem } = useInvestmentBasket();
   const location = getProjectLocation(project);
   const image = getProjectImage(project);
@@ -139,15 +147,6 @@ function ProjectCard({ project }) {
             }
           }}
         />
-        {projectId !== null && projectId !== undefined && (
-          <Link
-            className="investor-dashboard__project-info-trigger"
-            to={`${ROUTES.INVESTOR_PROJECTS}/${encodeURIComponent(String(projectId))}`}
-            aria-label={`Click for more info about ${project.name || 'this project'}`}
-          >
-            Click for more info
-          </Link>
-        )}
         {project.category && <span className="investor-dashboard__project-brand">{project.category}</span>}
       </div>
       <div className="investor-dashboard__project-body">
@@ -195,7 +194,31 @@ function ProjectCard({ project }) {
               Buy Now
               <FiArrowUpRight aria-hidden="true" />
             </Link>
+            {ownedUnits > 0 && isSellableProject(project) && (
+              pendingSell ? (
+                <button type="button" className="investor-dashboard__project-sell" disabled>
+                  Sell requested
+                </button>
+              ) : (
+                <button type="button" className="investor-dashboard__project-sell" onClick={() => setSellOpen(true)}>
+                  Sell
+                </button>
+              )
+            )}
           </div>
+        )}
+        {sellOpen && (
+          <SellUnitsDialog
+            project={project}
+            projectId={projectId}
+            owned={ownedUnits}
+            unitPrice={unitPrice}
+            onClose={() => setSellOpen(false)}
+            onSubmitted={(request) => {
+              setSellOpen(false);
+              onSellRequested?.(request);
+            }}
+          />
         )}
       </div>
     </article>
@@ -208,6 +231,27 @@ export default function InvestorDashboard({ projectOnly = false }) {
   const [loadingProjects, setLoadingProjects] = useState(true);
   const [projectsError, setProjectsError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
+  // Units the investor holds per project (by name), and their sell requests.
+  const [holdingUnits, setHoldingUnits] = useState({});
+  const [sellRequests, setSellRequests] = useState([]);
+
+  useEffect(() => {
+    if (!investor?.accessToken) return undefined;
+    let cancelled = false;
+    Promise.all([getInvestorInvestments(), getInvestorSellRequests()])
+      .then(([investments, sellResult]) => {
+        if (cancelled) return;
+        const units = {};
+        (investments.holdings || []).forEach((holding) => {
+          const key = sellNameKey(holding.projectName);
+          units[key] = (units[key] || 0) + Number(holding.units || 0);
+        });
+        setHoldingUnits(units);
+        setSellRequests(sellResult.requests || []);
+      })
+      .catch((error) => console.error('Unable to load holdings for selling:', error));
+    return () => { cancelled = true; };
+  }, [investor?.accessToken]);
 
   useEffect(() => {
     try {
@@ -345,6 +389,10 @@ export default function InvestorDashboard({ projectOnly = false }) {
             <ProjectCard
               key={project.id || project._id || `${project.name}-${index}`}
               project={project}
+              ownedUnits={holdingUnits[sellNameKey(project.name)] || 0}
+              pendingSell={sellRequests.find((request) =>
+                String(request.projectId) === String(project.id ?? project._id) && request.status === 'Pending') || null}
+              onSellRequested={(request) => setSellRequests((current) => [request, ...current])}
             />
           ))}
         </div>

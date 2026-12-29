@@ -1,3 +1,4 @@
+import React,{useState} from "react";
 import { Link } from "react-router-dom";
 import { ROUTES } from "../../routes/routesPath";
 import "./Footer.css";
@@ -69,9 +70,9 @@ function Footer() {
                             <span aria-hidden="true">📞</span>
                             <span>+91 70362 80364</span>
                         </a>
-                        <a className="contact-item" href="mailto:Raghuvind@Bhoomaniholdings.com">
+                        <a className="contact-item" href="mailto:raguvind@bhoomaniholdings.com">
                             <span aria-hidden="true">✉️</span>
-                            <span>Raghuvind@Bhoomaniholdings.com</span>
+                            <span>raguvind@bhoomaniholdings.com</span>
                         </a>
                         <a
                             className="contact-item"

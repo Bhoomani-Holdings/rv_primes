@@ -4,18 +4,21 @@ import BasicInfo from "../../../Registration/BasicInfo/BasicInfo";
 import { KycDetails } from "../../../Registration/KYCDetails/KycDetails";
 import NomineeInfo from "../../../Registration/NomineeInfo/NomineeInfo";
 import { getUsers } from "../../../../services/userService";
+import { BankDetails } from "../../../Registration/BankDetails/BankDetails";
 import StaffCustomerPayment from "./StaffCustomerPayment";
 import "./addCustomer.css";
 
 const STEPS = [
-  { key: "basic", label: "Basic Details" },
+  { key: "basic", label: "Basic & Address" },
   { key: "kyc", label: "KYC" },
+  { key: "nominee", label: "Nominee" },
+  { key: "bank", label: "Bank" },
   { key: "payment", label: "Payment" }
 ];
 
 /**
  * Staff-assisted onboarding, shared by admin, manager and employee dashboards.
- * The current step lives in the URL (?step=basic|kyc|nominee|payment&customer=<id>)
+ * The current step lives in the URL (?step=basic|kyc|nominee|bank|payment&customer=<id>)
  * so a page refresh keeps the staff member on the same step.
  *
  * Props
@@ -62,7 +65,7 @@ export default function AddCustomer({ basePath, kycBasePath, staffRole = "admin"
   }, [customerId, entityLabel, setSearchParams, step]);
 
   const backToList = () => navigate(basePath);
-  const activeIndex = step === "basic" ? 0 : step === "payment" ? 2 : 1;
+  const activeIndex = Math.max(0, STEPS.findIndex((item) => item.key === step));
   const needsCustomer = step !== "basic";
   const customerReady = customer && String(customer.id) === String(customerId);
 
@@ -134,6 +137,18 @@ export default function AddCustomer({ basePath, kycBasePath, staffRole = "admin"
             staffCustomerEmail={customer.email}
             onCancel={() => goToStep("kyc")}
             onStaffNomineeSubmitted={(updated) => {
+              setCustomer((current) => ({ ...current, ...updated }));
+              goToStep(customer.approvalStatus === "Approved" ? "payment" : "bank");
+            }}
+          />
+        )}
+
+        {step === "bank" && customerReady && (
+          <BankDetails
+            key={`bank-${customer.id}`}
+            staffCustomerEmail={customer.email}
+            onCancel={() => goToStep("nominee")}
+            onStaffBankSubmitted={(updated) => {
               setCustomer((current) => ({ ...current, ...updated }));
               goToStep("payment");
             }}

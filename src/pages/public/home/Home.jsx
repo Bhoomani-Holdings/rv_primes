@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ROUTES } from '../../../routes/routesPath';
 import { getProjects } from '../../../services/dashboardService';
 import { getHomeMedia } from '../../../services/homeMediaService';
-import { setPendingProject } from '../../../utils/pendingInvestProject';
+import { buildCartItemFromProject, setPendingProject, setPopupProject } from '../../../utils/pendingInvestProject';
+import { useInvestmentBasket } from '../../../hooks/useInvestmentBasket';
 import { apiAssetUrl } from '../../../config/api';
-import { getSiteStats } from '../../../services/siteStatsService';
 import './Home.css';
 import realEstateImg from '../../../assets/ecosystem/real-estate.jpg';
 import fuelEnergyImg from '../../../assets/ecosystem/fuel-energy.jpg';
@@ -20,7 +20,6 @@ import Header from '../../../components/header/Header';
 import Footer from '../../../components/footer/Footer';
 import ScheduleCall from '../../../components/ScheduleCall/ScheduleCall';
 import FeaturedIn from '../../../components/FeaturedIn/FeaturedIn';
-import ActiveProjectsIntro from '../../../components/ActiveProjectsIntro/ActiveProjectsIntro';
 
 const ecosystemAssets = [
   {
@@ -150,57 +149,37 @@ const configuredMediaUrl = (media) => {
   return url ? apiAssetUrl(url) : '';
 };
 
-function ProjectPhoto({ image, alt }) {
-  const src = apiAssetUrl(image);
-  const [failedSrc, setFailedSrc] = useState('');
-  if (!src || failedSrc === src) return null;
-
-  return (
-    <img
-      className="project-img-photo"
-      src={src}
-      alt={alt}
-      loading="lazy"
-      onError={() => setFailedSrc(src)}
-    />
-  );
-}
-
 export default function Home() {
   const navigate = useNavigate();
+  const { addItem } = useInvestmentBasket();
+
+  // Logged-in investors see the project popup; new visitors go to registration.
+  const handleInvestNow = (project) => {
+    const session = JSON.parse(sessionStorage.getItem('investorSession') || 'null');
+    const expired = session?.accessTokenExpiresAt && new Date(session.accessTokenExpiresAt) <= new Date();
+    if (!session?.accessToken || expired) {
+      setPendingProject(project);
+      navigate(ROUTES.BASIC_INFO);
+      return;
+    }
+    addItem(buildCartItemFromProject(project));
+    setPopupProject(project);
+    const kycStatus = String(session.kycStatus || '').toLowerCase();
+    navigate(kycStatus === 'approved' || kycStatus === 'accept' ? ROUTES.INVESTOR : ROUTES.INVESTOR_KYC_APPROVALS);
+  };
   const location = useLocation();
   const videoRefs = useRef({});
   const storyVideoRef = useRef(null);
   const [isStoryVideoPlaying, setIsStoryVideoPlaying] = useState(false);
   const [activeAsset, setActiveAsset] = useState(null);
   const projectsViewportRef = useRef(null);
-  const introSentinelRef = useRef(null);
   const [projects, setProjects] = useState([]);
   const [homeMedia, setHomeMedia] = useState({});
-  const [siteStats, setSiteStats] = useState(null);
-  const [previewHomeMedia, setPreviewHomeMedia] = useState({});
-  const [previewProjectPhotos, setPreviewProjectPhotos] = useState({});
   const [projectsLoading, setProjectsLoading] = useState(true);
   const [projectsError, setProjectsError] = useState('');
   const [isSignupStepsOpen, setIsSignupStepsOpen] = useState(false);
-  const [isIntroOpen, setIsIntroOpen] = useState(false);
   const [isScheduleOpen, setIsScheduleOpen] = useState(false);
   const [signupPopupMode, setSignupPopupMode] = useState('onboarding');
-
-  const closeIntro = () => setIsIntroOpen(false);
-  const hasActiveProjects = !projectsLoading && !projectsError && projects.length > 0;
-  const handleIntroExplore = ({ fromClose }) => {
-    closeIntro();
-    if (!fromClose) {
-      navigate(ROUTES.PROJECTS, { state: { from: 'active-projects-popup' } });
-      return;
-    }
-    if (hasActiveProjects) {
-      window.setTimeout(() => {
-        document.getElementById('featured-projects')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }, 60);
-    }
-  };
 
   useEffect(() => {
     if (!location.state?.showInvestHint) return;
@@ -229,34 +208,6 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
-    let active = true;
-    getSiteStats()
-      .then((stats) => {
-        if (active) setSiteStats(stats);
-      })
-      .catch((statsError) => {
-        console.error('Unable to load homepage statistics:', statsError);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    const sentinel = introSentinelRef.current;
-    if (!sentinel || !('IntersectionObserver' in window)) return undefined;
-
-    const observer = new IntersectionObserver(([entry]) => {
-      if (!entry.isIntersecting) return;
-      setIsIntroOpen(true);
-      observer.disconnect();
-    }, { rootMargin: '0px 0px -30% 0px', threshold: 0 });
-
-    observer.observe(sentinel);
-    return () => observer.disconnect();
-  }, []);
-
-  useEffect(() => {
     let cancelled = false;
     getHomeMedia()
       .then((media) => {
@@ -268,23 +219,6 @@ export default function Home() {
     return () => {
       cancelled = true;
     };
-  }, []);
-
-  useEffect(() => {
-    if (window.parent === window) return undefined;
-
-    const handlePreviewMessage = (event) => {
-      if (event.origin !== window.location.origin ||
-        event.source !== window.parent ||
-        event.data?.type !== 'home-config-preview') return;
-
-      setPreviewHomeMedia(event.data.homeMedia || {});
-      setPreviewProjectPhotos(event.data.projectPhotos || {});
-    };
-
-    window.addEventListener('message', handlePreviewMessage);
-    window.parent.postMessage({ type: 'home-config-preview-ready' }, window.location.origin);
-    return () => window.removeEventListener('message', handlePreviewMessage);
   }, []);
 
   const moveProjects = (direction) => {
@@ -301,7 +235,6 @@ export default function Home() {
   };
 
   const playCardVideo = (name) => {
-    setActiveAsset(name);
     const videos = videoRefs.current[name] || [];
     videos.forEach((video) => {
       video.currentTime = 0;
@@ -310,7 +243,6 @@ export default function Home() {
   };
 
   const resetCardVideo = (name) => {
-    setActiveAsset((current) => current === name ? null : current);
     const videos = videoRefs.current[name] || [];
     videos.forEach((video) => {
       video.pause();
@@ -332,7 +264,7 @@ export default function Home() {
           src={heroBackground}
           alt=""
           aria-hidden="true"
-          fetchpriority="high"
+          fetchPriority="high"
           decoding="async"
         />
         <div className="hero-overlay"></div>
@@ -459,7 +391,7 @@ export default function Home() {
               >
                 <img
                   className="asset-bg"
-                  src={configuredMediaUrl(displayedHomeMedia[asset.imageKey]) || asset.image}
+                  src={configuredMediaUrl(homeMedia[asset.imageKey]) || asset.image}
                   alt={asset.alt}
                   loading="lazy"
                   decoding="async"
@@ -512,9 +444,6 @@ export default function Home() {
         </div>
       </section>
 
-      {/* Opens the active-projects intro as the visitor reaches featured projects. */}
-      <div ref={introSentinelRef} className="aip-sentinel" aria-hidden="true" />
-
       {/* FEATURED PROJECTS SECTION */}
       <section className="projects-section" id="featured-projects">
         <div className="projects-header">
@@ -541,13 +470,12 @@ export default function Home() {
           <div className="projects-grid" ref={projectsViewportRef}>
             {[...projects].sort((first, second) => Number(second.id) - Number(first.id)).map((project) => {
               const category = project.category || 'Project';
-              const image = previewProjectPhotos[String(project.id)] || project.photos?.[0];
-              const projectPath = `${ROUTES.PROJECTS}/${project.id ?? project._id}`;
+              const image = project.photos?.[0];
               return (
                 <article className="project-card" key={project.id}>
                   <div className={`project-img ${projectCategoryClasses[category] || 'proj-real-estate'}`}>
                     {image ? (
-                      <ProjectPhoto image={image} alt={project.name || 'Project'} />
+                      <img className="project-img-photo" src={apiAssetUrl(image)} alt={project.name || 'Project'} loading="lazy" />
                     ) : (
                       <ProjectArtwork category={category} />
                     )}
@@ -569,7 +497,7 @@ export default function Home() {
                       </div>
                     </div>
                     <button className="project-cta" type="button" onClick={() => {
-                      setPendingProject({
+                      handleInvestNow({
                         id: project.id,
                         name: project.name,
                         category: project.category,
@@ -581,28 +509,16 @@ export default function Home() {
                         currentValue: project.currentValue ?? null,
                         totalUnits: project.totalUnits ?? null,
                       });
-                      navigate(ROUTES.BASIC_INFO);
                     }}>
                       Invest Now
                     </button>
                   </div>
-                  <Link
-                    className="project-card-details-link"
-                    to={projectPath}
-                    aria-label={`View details for ${project.name || 'this project'}`}
-                  >
-                    <span className="project-card-link-label">Click to view more details</span>
-                  </Link>
                 </article>
               );
             })}
           </div>
         )}
       </section>
-
-      {isIntroOpen && hasActiveProjects && (
-        <ActiveProjectsIntro onClose={closeIntro} onExplore={handleIntroExplore} />
-      )}
 
       {isSignupStepsOpen && (
         <div className="signup-steps-backdrop" onMouseDown={(event) => {
@@ -696,19 +612,19 @@ export default function Home() {
           <div className="why-right">
             <div className="why-numbers-grid">
               <div className="why-number-card">
-                <div className="wn-num">{statDisplay('years', '11+')}</div>
+                <div className="wn-num">11+</div>
                 <div className="wn-label">Years of Excellence</div>
               </div>
               <div className="why-number-card">
-                <div className="wn-num">{statDisplay('assets', '₹500Cr+')}</div>
+                <div className="wn-num">₹500Cr+</div>
                 <div className="wn-label">Assets Managed</div>
               </div>
               <div className="why-number-card">
-                <div className="wn-num">{statDisplay('investors', '2500+')}</div>
+                <div className="wn-num">2500+</div>
                 <div className="wn-label">Satisfied Investors</div>
               </div>
               <div className="why-number-card">
-                <div className="wn-num">{statDisplay('projects', '25+')}</div>
+                <div className="wn-num">25+</div>
                 <div className="wn-label">Active Projects</div>
               </div>
             </div>
@@ -761,7 +677,7 @@ export default function Home() {
       </div>
 
       {/* PRESS SECTION */}
-      <FeaturedIn homeMedia={displayedHomeMedia} />
+      <FeaturedIn homeMedia={homeMedia} />
 
       {/* CTA BANNER */}
       <div className="cta-banner">
