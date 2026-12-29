@@ -235,24 +235,58 @@ export default function Home() {
   };
 
   const playCardVideo = (name) => {
-    const videos = videoRefs.current[name] || [];
-    videos.forEach((video) => {
-      video.currentTime = 0;
-      video.play().catch(() => {});
-    });
+    setActiveAsset(name);
   };
 
   const resetCardVideo = (name) => {
-    const videos = videoRefs.current[name] || [];
-    videos.forEach((video) => {
-      video.pause();
-      video.currentTime = 0;
-    });
+    setActiveAsset((current) => current === name ? null : current);
   };
   const displayedHomeMedia = { ...homeMedia, ...previewHomeMedia };
   const heroBackground = configuredMediaUrl(displayedHomeMedia.heroBackground) || heroBgImg;
   const storyVideo = configuredMediaUrl(displayedHomeMedia.storyVideo);
   const statDisplay = (key, fallback) => siteStats?.[key]?.display ?? siteStats?.[key] ?? fallback;
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.IntersectionObserver !== 'function') return undefined;
+    const touchOnly = window.matchMedia('(hover: none)').matches || window.matchMedia('(pointer: coarse)').matches;
+    if (!touchOnly) return undefined;
+
+    const cards = Array.from(document.querySelectorAll('.asset-card[data-asset]'));
+    if (!cards.length) return undefined;
+
+    const ratios = new Map();
+    const observer = new window.IntersectionObserver((entries) => {
+      entries.forEach((entry) => ratios.set(entry.target.dataset.asset, entry.intersectionRatio));
+      let best = null;
+      let bestRatio = 0.5;
+      ratios.forEach((ratio, name) => {
+        if (ratio >= bestRatio) {
+          best = name;
+          bestRatio = ratio;
+        }
+      });
+      setActiveAsset(best);
+    }, { threshold: [0, 0.25, 0.5, 0.6, 0.75, 0.9, 1] });
+
+    cards.forEach((card) => observer.observe(card));
+    return () => observer.disconnect();
+  }, [homeMedia, previewHomeMedia]);
+
+  useEffect(() => {
+    Object.entries(videoRefs.current).forEach(([name, videos]) => {
+      videos.forEach((video) => {
+        if (name === activeAsset) {
+          if (video.paused) {
+            video.currentTime = 0;
+            video.play().catch(() => {});
+          }
+        } else if (!video.paused) {
+          video.pause();
+          video.currentTime = 0;
+        }
+      });
+    });
+  }, [activeAsset]);
 
   return (
     <>
