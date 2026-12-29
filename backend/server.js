@@ -432,6 +432,7 @@ const maxImageSize = 5 * 1024 * 1024;
 const maxVideoSize = 50 * 1024 * 1024;
 const maxResumeSize = 5 * 1024 * 1024;
 const maxProjectDocumentSize = 20 * 1024 * 1024;
+const hasAtMostTwoDecimalPlaces = (value) => Number.isFinite(value) && Number(value.toFixed(2)) === value;
 
 fs.mkdirSync(uploadDirectory, { recursive: true });
 fs.mkdirSync(resumeUploadDirectory, { recursive: true });
@@ -441,7 +442,12 @@ app.use("/uploads", express.static(uploadDirectory));
 
 const allowedMediaExtensions = {
   photos: new Set([".jpg", ".jpeg", ".png", ".webp"]),
-  videos: new Set([".mp4", ".webm", ".mov"])
+  videos: new Set([".mp4", ".webm", ".mov"]),
+  defaultVideo: new Set([".mp4", ".webm", ".mov"]),
+  galleryPhotos: new Set([".jpg", ".jpeg", ".png", ".webp"]),
+  galleryVideos: new Set([".mp4", ".webm", ".mov"]),
+  vaultDocuments: new Set([".pdf", ".doc", ".docx"]),
+  projectDocument: new Set([".pdf", ".doc", ".docx"])
 };
 const homeMediaSlotTypes = {
   heroBackground: "image",
@@ -595,6 +601,10 @@ const parseProjectUpload = (req, res, next) => {
   upload.fields([
     { name: "photos" },
     { name: "videos" },
+    { name: "galleryPhotos" },
+    { name: "galleryVideos" },
+    { name: "defaultVideo", maxCount: 1 },
+    { name: "vaultDocuments" },
     { name: "projectDocument", maxCount: 1 }
   ])(req, res, (error) => {
     if (!error) return next();
@@ -2924,6 +2934,8 @@ app.patch("/api/admin/projects/:id/cover", requireStaff("admin"), parseAdminProj
 app.patch("/api/projects/:id", parseProjectUpload, async (req, res) => {
   try {
     let body = req.body || {};
+    const deleteProjectDocument = req.body?.deleteProjectDocument === "true";
+    const deleteDefaultVideo = req.body?.deleteDefaultVideo === "true";
     const replacementIndicesValue = body.photoReplacementIndices;
     if (typeof body.project === "string") {
       try {
@@ -2936,6 +2948,7 @@ app.patch("/api/projects/:id", parseProjectUpload, async (req, res) => {
 
     const replacementPhotos = req.files?.photos || [];
     const uploadedVideos = req.files?.videos || [];
+    const uploadedDefaultVideo = req.files?.defaultVideo?.[0] || null;
     const uploadedProjectDocument = req.files?.projectDocument?.[0] || null;
     if (uploadedProjectDocument && uploadedProjectDocument.size > maxProjectDocumentSize) {
       removeUploadedFiles(req.files);
@@ -2991,6 +3004,7 @@ app.patch("/api/projects/:id", parseProjectUpload, async (req, res) => {
       !Number.isFinite(initialValue) || initialValue < 0 ||
       !Number.isFinite(currentValue) || currentValue < 0 ||
       (expectedROI !== null && (!Number.isFinite(expectedROI) || expectedROI < 0)) ||
+      (body.expectedROI !== undefined && expectedROI !== null && !hasAtMostTwoDecimalPlaces(expectedROI)) ||
       (tenure !== null && (!Number.isFinite(tenure) || tenure < 0)) ||
       (category !== "" && !categories.includes(category)) ||
       !Number.isFinite(totalLandArea) || totalLandArea <= 0 ||
@@ -3043,7 +3057,7 @@ app.patch("/api/projects/:id", parseProjectUpload, async (req, res) => {
       availableUnits: totalUnits - soldUnits,
       initialValue,
       currentValue,
-      expectedROI,
+      expectedROI: expectedROI === null ? null : Number(expectedROI.toFixed(2)),
       tenure,
       pricePerUnit: currentValue / totalUnits,
       totalLandArea,
@@ -3087,9 +3101,21 @@ app.patch("/api/projects/:id", parseProjectUpload, async (req, res) => {
       nextProject.projectDocument = `/uploads/${uploadedProjectDocument.filename}`;
       nextProject.projectDocumentName = uploadedProjectDocument.originalname;
     }
+    if (uploadedDefaultVideo) {
+      nextProject.defaultVideo = `/uploads/${uploadedDefaultVideo.filename}`;
+      nextProject.defaultVideoName = uploadedDefaultVideo.originalname;
+    } else if (deleteDefaultVideo) {
+      nextProject.defaultVideo = "";
+      nextProject.defaultVideoName = "";
+    }
 
     data.projects[projectIndex] = nextProject;
     await saveDashboard(data);
+    if ((uploadedDefaultVideo || deleteDefaultVideo) && project.defaultVideo?.startsWith("/uploads/")) {
+      removeUploadedFiles({
+        defaultVideo: [{ path: path.join(uploadDirectory, path.basename(project.defaultVideo)) }]
+      });
+    }
 
     res.json({ project: nextProject, stats: { totalUnits: data.stats.totalUnits } });
   } catch (error) {
@@ -3142,6 +3168,7 @@ app.post("/api/projects", requireStaff("admin", "manager"), parseProjectUpload, 
   const categories = ["Real Estate", "Energy", "Farmland", "Commercial"];
   const uploadedPhotos = req.files?.photos || [];
   const uploadedVideos = req.files?.videos || [];
+  const uploadedDefaultVideo = req.files?.defaultVideo?.[0] || null;
   const uploadedProjectDocument = req.files?.projectDocument?.[0] || null;
   if (uploadedProjectDocument && uploadedProjectDocument.size > maxProjectDocumentSize) {
     removeUploadedFiles(req.files);
@@ -3163,6 +3190,7 @@ app.post("/api/projects", requireStaff("admin", "manager"), parseProjectUpload, 
     !Number.isFinite(initialValueNumber) || initialValueNumber < 0 ||
     !Number.isFinite(currentValueNumber) || currentValueNumber < 0 ||
     (expectedROINumber !== null && (!Number.isFinite(expectedROINumber) || expectedROINumber < 0)) ||
+    (expectedROINumber !== null && !hasAtMostTwoDecimalPlaces(expectedROINumber)) ||
     (tenureNumber !== null && (!Number.isFinite(tenureNumber) || tenureNumber < 0)) ||
     !Number.isFinite(landArea) || landArea <= 0 ||
     !landAreaUnits.includes(landAreaUnit) ||
@@ -3191,7 +3219,7 @@ app.post("/api/projects", requireStaff("admin", "manager"), parseProjectUpload, 
       availableUnits: total - sold,
       initialValue: initialValueNumber,
       currentValue: currentValueNumber,
-      expectedROI: expectedROINumber,
+      expectedROI: expectedROINumber === null ? null : Number(expectedROINumber.toFixed(2)),
       tenure: tenureNumber,
       pricePerUnit: currentValueNumber / total,
       totalLandArea: landArea,
@@ -3204,6 +3232,11 @@ app.post("/api/projects", requireStaff("admin", "manager"), parseProjectUpload, 
       street: street.trim(),
       city: city.trim(),
       pincode,
+      ...getProjectDeedDetails(projectDetails),
+      ...(uploadedDefaultVideo ? {
+        defaultVideo: `/uploads/${uploadedDefaultVideo.filename}`,
+        defaultVideoName: uploadedDefaultVideo.originalname
+      } : {}),
       photos: uploadedPhotos.map((file) => `/uploads/${file.filename}`),
       videos: uploadedVideos.map((file) => `/uploads/${file.filename}`),
       ...(uploadedProjectDocument ? { projectDocument: `/uploads/${uploadedProjectDocument.filename}`, projectDocumentName: uploadedProjectDocument.originalname } : {})

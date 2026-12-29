@@ -116,7 +116,9 @@
 
 /* CONTENT */
 .sector-content {
-  max-width: 1240px;
+  width: 100%;
+  max-width: 1360px;
+  box-sizing: border-box;
   margin: 0 auto;
   padding: 70px 80px 90px;
 }
@@ -157,12 +159,16 @@
 .sector-project-list {
   display: flex;
   flex-direction: column;
+  align-items: stretch;
   gap: 36px;
 }
 
 .sector-project {
   display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  width: 100%;
+  min-width: 0;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  align-items: stretch;
   background: #ffffff;
   border: 1px solid rgba(11, 21, 38, 0.1);
   border-radius: 14px;
@@ -171,7 +177,9 @@
 }
 
 .sector-project-media {
-  background: #0b1526;
+  min-width: 0;
+  align-self: start;
+  background: transparent;
   display: flex;
   flex-direction: column;
 }
@@ -190,13 +198,18 @@
 }
 
 .sector-project-photo-fallback {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #152038;
+}
+
+.sector-project-photo-fallback img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 64px;
-  background: linear-gradient(135deg, #152038, #1e2e4a);
+  object-fit: cover;
 }
 
 .sector-project-tag {
@@ -212,46 +225,18 @@
   padding: 7px 14px;
 }
 
-.sector-project-thumbs {
-  display: flex;
-  gap: 8px;
-  padding: 10px;
-  overflow-x: auto;
-}
-
-.sector-project-thumbs button {
-  flex: 0 0 72px;
-  height: 54px;
-  padding: 0;
-  border: 2px solid transparent;
-  background: none;
-  cursor: pointer;
-  opacity: 0.7;
-}
-
-.sector-project-thumbs button.is-active,
-.sector-project-thumbs button:hover {
-  border-color: #c9a84c;
-  opacity: 1;
-}
-
-.sector-project-thumbs img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-
 .sector-project-videos {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 0 10px 10px;
+  padding-top: 10px;
 }
 
 .sector-project-videos video {
   width: 100%;
   max-height: 260px;
+  aspect-ratio: 16 / 9;
+  object-fit: contain;
   background: #000;
   display: block;
 }
@@ -262,6 +247,7 @@
   flex-direction: column;
   gap: 16px;
   min-width: 0;
+  box-sizing: border-box;
 }
 
 .sector-project-head {
@@ -307,6 +293,30 @@
   line-height: 1.7;
   color: #4a5568;
   white-space: pre-line;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
+}
+
+.sector-project-desc.is-expanded {
+  display: block;
+  overflow: visible;
+}
+
+.sector-read-more {
+  margin-top: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #8a6c1f;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.sector-read-more:hover {
+  text-decoration: underline;
 }
 
 .sector-details {
@@ -379,6 +389,50 @@
 .sector-invest-btn:hover {
   background: #c9a84c;
   border-color: #c9a84c;
+  color: #0b1526;
+}
+
+.sector-project-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 12px;
+  width: 100%;
+  margin-top: auto;
+  padding-top: 8px;
+}
+
+.sector-project-actions > * {
+  flex: 1 1 180px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  box-sizing: border-box;
+  text-align: center;
+}
+
+.sector-project-actions .sector-invest-btn {
+  align-self: stretch;
+  padding: 14px 20px;
+}
+
+.sector-details-btn {
+  border: 1px solid #c9a84c;
+  background: #ffffff;
+  color: #0b1526;
+  padding: 14px 20px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: 0.3s;
+}
+
+.sector-details-btn:hover {
+  background: #c9a84c;
   color: #0b1526;
 }
 

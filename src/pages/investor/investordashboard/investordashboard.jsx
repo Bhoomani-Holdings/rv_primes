@@ -27,6 +27,7 @@ import {
 import SellUnitsDialog from './SellUnitsDialog';
 import { getProjects } from '../../../services/dashboardService';
 import { apiAssetUrl } from '../../../config/api';
+import { formatExpectedROI } from '../../../utils/formatExpectedROI';
 import { ROUTES } from '../../../routes/routesPath';
 import { useInvestmentBasket } from '../../../hooks/useInvestmentBasket';
 import realEstateImg from '../../../assets/ecosystem/real-estate.jpg';
@@ -125,7 +126,7 @@ function ProjectCard({ project, ownedUnits = 0, pendingSell = null, onSellReques
     project.projectType && { label: 'Project type', value: project.projectType },
     project.expectedROI !== undefined && project.expectedROI !== null && {
       label: 'Expected ROI',
-      value: `${project.expectedROI}%`,
+      value: `${formatExpectedROI(project.expectedROI)}%`,
     },
     project.tenure !== undefined && project.tenure !== null && project.tenure !== '' && {
       label: 'Tenure',
