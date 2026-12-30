@@ -64,6 +64,7 @@ function AdminDashboard({ initialPage = "Dashboard" }) {
   const [loading, setLoading] = useState(!skipDashboardLoad);
   const [error, setError] = useState("");
   const [activePage, setActivePage] = useState(initialPage);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [pendingUserCount, setPendingUserCount] = useState(0);
 
   useEffect(() => {
@@ -224,8 +225,11 @@ function AdminDashboard({ initialPage = "Dashboard" }) {
         sectionCounts={sectionCounts}
         activePage={activePage === "User Details" || activePage === "Add User" ? "Users" : activePage === "KYC Investor Details" ? "KYC Approvals" : activePage === "Add Employee" || activePage === "Employee Details" ? "Employees" : activePage}
         onLogout={handleLogout}
+        isMobileOpen={isMobileMenuOpen}
+        onClose={() => setIsMobileMenuOpen(false)}
         onNavigate={(page) => {
-          if (["Dashboard", "Projects", "Units", "Pricing Management", "Users", "Employees", "Careers", "KYC Approvals", "Bank Approvals", "Transactions", "Settings", "Configurations", "Home Configurations", "Site Statistics", "Support", "Notifications"].includes(page)) {
+          setIsMobileMenuOpen(false);
+          if (["Dashboard", "Projects", "Units", "Pricing Management", "Users", "Employees", "Careers", "KYC Approvals", "Bank Approvals", "Transactions", "Settings", "Configurations", "Home Configurations", "Support", "Notifications"].includes(page)) {
             setActivePage(page);
             if (page === "Dashboard") navigate(ROUTES.ADMIN_DASHBOARD);
             if (page === "Projects") navigate(ROUTES.ADMIN_PROJECTS);
@@ -250,6 +254,8 @@ function AdminDashboard({ initialPage = "Dashboard" }) {
         <Header
           user={adminSession}
           notificationCount={staffNotifications.unreadCount}
+          mobileMenuOpen={isMobileMenuOpen}
+          onMenuClick={() => setIsMobileMenuOpen((open) => !open)}
           onNotificationsClick={() => navigate(ROUTES.ADMIN_NOTIFICATIONS)}
         />
 

@@ -258,7 +258,7 @@ export default function SectorProjects() {
             <div className="sector-state">
               <h3>Coming soon</h3>
               <p>
-                New-age opportunities under Future Ventures will be listed here as they are announced.
+                Opportunities in {sector.name} will be listed here as they are announced.
                 Reach out to us to know more.
               </p>
               <a href={CALL_URL} className="sector-invest-btn sector-link-btn">Contact Us</a>

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import { ROUTES } from "../../../routes/routesPath";
 import { authApi } from "../../../api/authApi";
 import Header from "../../../components/header/Header";
@@ -7,6 +7,7 @@ import { useInvestmentBasket } from "../../../hooks/useInvestmentBasket";
 import {
   buildCartItemFromProject,
   clearPendingProject,
+  clearPopupProject,
   getPendingProject,
   setPopupProject
 } from "../../../utils/pendingInvestProject";
@@ -15,6 +16,7 @@ import "./login.css";
 
 export default function Login() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { addItem } = useInvestmentBasket();
   const [message, setMessage] = useState("");
   const [approvalPopup, setApprovalPopup] = useState("");
@@ -43,7 +45,9 @@ export default function Login() {
         accessTokenExpiresAt: result.expiresAt
       }));
       // Project chosen via "Invest Now": add it to the cart and show it in a popup on the dashboard.
-      const pendingProject = getPendingProject();
+      // Popup and cart add are only for people who came here through "Existing Users".
+      clearPopupProject();
+      const pendingProject = location.state?.fromExistingUsers ? getPendingProject() : null;
       if (pendingProject?.id != null) {
         addItem(buildCartItemFromProject(pendingProject));
         setPopupProject(pendingProject);

@@ -169,6 +169,9 @@ export const Input = ({
     preview,
     handleChange,
     onBlur,
+    onCopy,
+    onCut,
+    onPaste,
     autoComplete,
     onRemove,
     validationRules = []
@@ -291,6 +294,9 @@ export const Input = ({
                                 value={value}
                                 autoComplete={autoComplete}
                                 onChange={handleChange}
+                                onCopy={onCopy}
+                                onCut={onCut}
+                                onPaste={onPaste}
                             />
 
                             <span
@@ -417,6 +423,9 @@ export const Input = ({
             name,
             handleChange,
             onBlur,
+            onCopy,
+            onCut,
+            onPaste,
             onRemove,
             label,
             showPassword,

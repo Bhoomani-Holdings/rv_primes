@@ -902,6 +902,17 @@ section {
   background: var(--navy);
 }
 
+.about-visual.has-video .story-play-btn {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.about-visual.has-video .story-play-btn:hover {
+  transform: translate(-50%, -50%) scale(1.1);
+}
+
 .play-btn {
   width: 72px;
   height: 72px;

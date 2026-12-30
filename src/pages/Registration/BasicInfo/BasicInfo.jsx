@@ -103,6 +103,8 @@ const getAddressAutoComplete = (name) => ({
   pincode: "postal-code"
 }[name] || "off");
 
+const preventPasswordClipboard = (event) => event.preventDefault();
+
 export default function BasicInfo({ staffMode = false, onCancel, onCustomerCreated } = {}) {
   const navigate = useNavigate();
   const formContainerRef = useRef(null);
@@ -118,7 +120,6 @@ export default function BasicInfo({ staffMode = false, onCancel, onCustomerCreat
   const [countryCode, setCountryCode] = useState(savedCountryCode);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
-  const [showSuccessPopup, setShowSuccessPopup] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const emailCheckSequence = useRef(0);
   const countries = useCountries();
@@ -220,10 +221,10 @@ export default function BasicInfo({ staffMode = false, onCancel, onCustomerCreat
   }, []);
 
   useEffect(() => {
-    if (!showSuccessPopup) return undefined;
+    if (!saved || staffMode) return undefined;
     const redirectTimer = window.setTimeout(() => navigate(ROUTES.HOME), 2500);
     return () => window.clearTimeout(redirectTimer);
-  }, [showSuccessPopup, navigate]);
+  }, [saved, staffMode, navigate]);
 
   const handlePrev = () => (staffMode ? onCancel?.() : navigate(ROUTES.HOME));
   const handleBasicChange = (event) => validateField(event, formData, setFormData);
@@ -313,7 +314,6 @@ export default function BasicInfo({ staffMode = false, onCancel, onCustomerCreat
       setAddressData((current) => current.map((field) => ({ ...field, value: "", error: "" })));
       setCountryCode("91");
       setSaved(true);
-      setShowSuccessPopup(true);
     } catch (error) {
       if (error.message === "This email is already registered.") {
         setFormData((current) => current.map((field) => field.name === "email"
@@ -332,7 +332,7 @@ export default function BasicInfo({ staffMode = false, onCancel, onCustomerCreat
     <div ref={formContainerRef} className={styles.basicContainer}>
       {!staffMode && (
         <div className={styles.topBar}>
-          <button type="button" className={styles.existingUsersBtn} onClick={() => navigate(ROUTES.LOGIN)}>
+          <button type="button" className={styles.existingUsersBtn} onClick={() => navigate(ROUTES.LOGIN, { state: { fromExistingUsers: true } })}>
             Existing Users
           </button>
         </div>
@@ -413,7 +413,18 @@ export default function BasicInfo({ staffMode = false, onCancel, onCustomerCreat
             if (item.tag === "select") {
               return <Select key={item.name} {...item} autoComplete={getBasicAutoComplete(item.name)} handleChange={handleBasicChange} />;
             }
-            return <Input key={item.name} {...item} autoComplete={getBasicAutoComplete(item.name)} handleChange={handleBasicChange} onBlur={item.name === "email" ? handleEmailBlur : undefined} />;
+            return (
+              <Input
+                key={item.name}
+                {...item}
+                autoComplete={getBasicAutoComplete(item.name)}
+                handleChange={handleBasicChange}
+                onBlur={item.name === "email" ? handleEmailBlur : undefined}
+                onCopy={item.name === "password" ? preventPasswordClipboard : undefined}
+                onCut={item.name === "password" ? preventPasswordClipboard : undefined}
+                onPaste={item.name === "confirmPassword" ? preventPasswordClipboard : undefined}
+              />
+            );
           })}
         </div>
       </div>
@@ -464,17 +475,10 @@ export default function BasicInfo({ staffMode = false, onCancel, onCustomerCreat
         </button>
       </div>
       {submitError && <p role="alert">{submitError}</p>}
-      {showSuccessPopup && (
-        <div className={styles.successBackdrop}>
-          <section className={styles.successDialog} role="dialog" aria-modal="true" aria-labelledby="registration-success-title">
-            <div className={styles.successIcon} aria-hidden="true">✓</div>
-            <h3 id="registration-success-title">Details submitted</h3>
-            <p role="status">Your details have been submitted and are waiting for approval.</p>
-            <button className={styles.successButton} type="button" onClick={() => navigate(ROUTES.HOME)}>
-              Go to Home
-            </button>
-          </section>
-        </div>
+      {saved && !staffMode && (
+        <p role="status" style={{ textAlign: "center", color: "#157347", fontWeight: 600 }}>
+          Your details have been submitted and are waiting for approval.
+        </p>
       )}
     </div>
   );

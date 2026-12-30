@@ -68,7 +68,7 @@ function Sidebar({
                   ? sectionCounts[item.name]
                   : item.notification;
             return (
-              <button key={item.name} type="button" className={`menu-item ${activePage === item.name ? "active" : ""}`} onClick={() => onNavigate(item.name)}>
+              <button key={item.name} type="button" className={`menu-item ${activePage === item.name ? "active" : ""}`} onClick={() => { onNavigate(item.name); onClose?.(); }}>
                 <span className="menu-icon">
                   {item.name === "Notifications" ? <FiBell aria-hidden="true" /> : item.icon}
                 </span>
@@ -77,7 +77,7 @@ function Sidebar({
               </button>
             );
           })}
-          <button type="button" className="menu-item logout" onClick={onLogout}>
+          <button type="button" className="menu-item logout" onClick={() => { onLogout(); onClose?.(); }}>
             <span className="menu-icon">↪</span><span>Logout</span>
           </button>
         </nav>

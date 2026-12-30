@@ -3,6 +3,8 @@ import { useNavigate } from "react-router-dom";
 import { ROUTES } from "../../../routes/routesPath";
 import { getUserBankAccounts, getUsers, markUserBasicDetailsViewed, updateUserApprovalStatus } from "../../../services/userService";
 import BankAccountsTable from "../../../components/BankAccounts/BankAccountsTable";
+import MissingDetailsDialog from "./MissingDetailsDialog";
+import { getMissingFields } from "./missingDetailsFields";
 import "./userDetails.css";
 
 const showValue = (value) => value || "Not provided";
@@ -56,6 +58,7 @@ export default function UserDetails({ userId, basePath = ROUTES.ADMIN_USERS } = 
   const [statusError, setStatusError] = useState("");
   const [savingStatus, setSavingStatus] = useState(false);
   const [pendingApprovalStatus, setPendingApprovalStatus] = useState("");
+  const [showMissing, setShowMissing] = useState(false);
 
   const changeApprovalStatus = async (approvalStatus) => {
     setSavingStatus(true);
@@ -131,11 +134,11 @@ export default function UserDetails({ userId, basePath = ROUTES.ADMIN_USERS } = 
 
       <DetailSection
         title="Basic Details"
-        action={nextStep && (
+        action={(nextStep || getMissingFields(user).length > 0) && (
           <button
             type="button"
             className="user-add-details-button"
-            onClick={() => navigate(`${basePath}/new?step=${nextStep}&customer=${user.id}`)}
+            onClick={() => setShowMissing(true)}
           >
             + Add User Details
           </button>
@@ -217,6 +220,15 @@ export default function UserDetails({ userId, basePath = ROUTES.ADMIN_USERS } = 
           Approve
         </button>
       </div>
+      {showMissing && (
+        <MissingDetailsDialog
+          user={user}
+          nextStep={nextStep}
+          onContinue={() => navigate(`${basePath}/new?step=${nextStep}&customer=${user.id}`)}
+          onClose={() => setShowMissing(false)}
+          onSaved={(updated) => { setUser((current) => ({ ...current, ...updated })); setShowMissing(false); }}
+        />
+      )}
       {pendingApprovalStatus && (
         <div
           className="user-approval-confirm-backdrop"
