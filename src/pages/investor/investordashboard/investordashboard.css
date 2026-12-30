@@ -361,6 +361,28 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
+.investor-dashboard__transaction-row--new {
+  border-radius: 8px;
+  background: #e8f7ed;
+  color: #185c32;
+}
+
+.investor-dashboard__transaction-row--old {
+  border-radius: 8px;
+  background: #fff4d9;
+  color: #76520c;
+}
+
+.investor-dashboard__transaction-row--selected {
+  border-radius: 8px;
+  background: #2369e9;
+  color: #fff;
+}
+
+.investor-dashboard__activity-row li[role="button"] {
+  cursor: pointer;
+}
+
 .investor-dashboard .investor-dashboard__panel {
   min-width: 0;
   overflow: hidden;

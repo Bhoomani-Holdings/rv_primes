@@ -187,6 +187,8 @@ export const processInvestorPayment = async (userId, payload) => {
   });
   const result = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(result.message || "Unable to process payment");
+  window.dispatchEvent(new Event("staff-notifications-updated"));
+  window.dispatchEvent(new Event("section-activity-updated"));
   return result;
 };
 

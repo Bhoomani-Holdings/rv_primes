@@ -56,6 +56,12 @@ const getProjectImage = (project) => {
   return (photo && apiAssetUrl(photo)) || projectFallbackImages[project.category] || realEstateImg;
 };
 
+const NEW_TRANSACTION_WINDOW_MS = 24 * 60 * 60 * 1000;
+const isNewTransaction = (createdAt, now) => {
+  const timestamp = new Date(createdAt).getTime();
+  return Number.isFinite(timestamp) && timestamp <= now && now - timestamp < NEW_TRANSACTION_WINDOW_MS;
+};
+
 function MetricCard({ label, value, note, icon: Icon, tone }) {
   return (
     <article className={`investor-dashboard__metric investor-dashboard__tone-${tone}`}>
@@ -240,9 +246,16 @@ export default function InvestorDashboard({ projectOnly = false }) {
   const [loadingProjects, setLoadingProjects] = useState(true);
   const [projectsError, setProjectsError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
+  const [selectedTransactionId, setSelectedTransactionId] = useState('');
+  const [transactionNow, setTransactionNow] = useState(() => Date.now());
   // Units the investor holds per project (by name), and their sell requests.
   const [holdingUnits, setHoldingUnits] = useState({});
   const [sellRequests, setSellRequests] = useState([]);
+
+  useEffect(() => {
+    const interval = window.setInterval(() => setTransactionNow(Date.now()), 60000);
+    return () => window.clearInterval(interval);
+  }, []);
 
   useEffect(() => {
     if (!investor?.accessToken) return undefined;
@@ -335,10 +348,37 @@ export default function InvestorDashboard({ projectOnly = false }) {
   const holdings = (account?.investments.holdings || []).slice(0, 5);
   const latestEarnings = (account?.earnings.entries || []).slice(0, 4);
   const latestTransactions = (account?.transactions.entries || []).slice(0, 4);
-  const entryList = (entries) => (
+  const entryList = (entries, selectableTransactions = false) => (
     <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
       {entries.map((entry) => (
-        <li key={entry._id} style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, padding: '10px 0', borderBottom: '1px solid #e8ecf2' }}>
+        <li
+          key={entry._id}
+          className={selectableTransactions
+            ? entry._id === selectedTransactionId
+              ? 'investor-dashboard__transaction-row--selected'
+              : isNewTransaction(entry.createdAt, transactionNow)
+                ? 'investor-dashboard__transaction-row--new'
+                : 'investor-dashboard__transaction-row--old'
+            : ''}
+          role={selectableTransactions ? 'button' : undefined}
+          tabIndex={selectableTransactions ? 0 : undefined}
+          aria-selected={selectableTransactions ? entry._id === selectedTransactionId : undefined}
+          onClick={selectableTransactions ? () => setSelectedTransactionId(entry._id) : undefined}
+          onKeyDown={selectableTransactions ? (event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault();
+              setSelectedTransactionId(entry._id);
+            }
+          } : undefined}
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: 8,
+            padding: selectableTransactions ? '10px' : '10px 0',
+            borderBottom: selectableTransactions ? 0 : '1px solid #e8ecf2'
+          }}
+        >
           <span>{entry.projectName || entry.type}<br /><small>{entry.type}, {day(entry.createdAt)}</small></span>
           <span style={{ textAlign: 'right', marginLeft: 'auto' }}><strong>{money(entry.amount)}</strong><br /><small>{entry.status}</small></span>
         </li>
@@ -542,7 +582,7 @@ export default function InvestorDashboard({ projectOnly = false }) {
               <h2>Recent Transactions</h2>
               <Link to={ROUTES.WALLET}>View all</Link>
             </div>
-            {latestTransactions.length ? entryList(latestTransactions) : (
+            {latestTransactions.length ? entryList(latestTransactions, true) : (
               <EmptyPanel icon={FiRefreshCw}>
                 {account ? 'No transactions yet.' : note}
               </EmptyPanel>

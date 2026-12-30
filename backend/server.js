@@ -214,6 +214,38 @@ const holdingInvestmentValue = (holding) =>
 
 const escapeRegex = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const projectNameMatch = (name) => ({ projectName: { $regex: `^${escapeRegex(name.trim())}$`, $options: "i" } });
+const getProjectDocumentId = (projectId, url) =>
+  `document-${crypto.createHash("sha256").update(`${projectId}:${url}`).digest("hex").slice(0, 24)}`;
+const getProjectDocumentEntries = (project) => {
+  const documents = [];
+  const projectId = String(project.id);
+
+  if (project.projectDocument) {
+    documents.push({
+      id: getProjectDocumentId(projectId, project.projectDocument),
+      kind: "property",
+      name: project.projectDocumentName || `${project.name} project document`,
+      url: project.projectDocument
+    });
+  }
+
+  const vault = Array.isArray(project.configuration?.documentsVault)
+    ? project.configuration.documentsVault
+    : [];
+  vault.forEach((document) => {
+    const url = String(document?.url || "").trim();
+    if (!url) return;
+    documents.push({
+      id: getProjectDocumentId(projectId, url),
+      kind: "vault",
+      name: String(document.title || "").trim() || `${project.name} project document`,
+      category: String(document.category || "").trim(),
+      url
+    });
+  });
+
+  return documents;
+};
 
 const revalueProjectHoldings = async (projectName, previous, next) => {
   const investRatio = Number(previous.initialValue) > 0 ? Number(next.initialValue) / Number(previous.initialValue) : null;
@@ -256,15 +288,40 @@ const investorNotificationSchema = new mongoose.Schema({
   userId: { type: Number, required: true },
   title: { type: String, required: true, trim: true, maxlength: 160 },
   message: { type: String, required: true, trim: true, maxlength: 1000 },
+  link: { type: String, default: "", maxlength: 300 },
   readAt: { type: Date, default: null }
 }, { collection: "investornotifications", timestamps: true, versionKey: false });
 investorNotificationSchema.index({ userId: 1, createdAt: -1 });
 const InvestorNotification = mongoose.model("InvestorNotification", investorNotificationSchema);
+const notifyInvestorOfNewTransaction = async (entry) => {
+  try {
+    const amount = Number(entry.amount) || 0;
+    const projectName = String(entry.projectName || "").trim();
+    await InvestorNotification.create({
+      userId: Number(entry.userId),
+      title: "New transaction added",
+      message: `${entry.type || "Transaction"} of ₹${amount.toLocaleString("en-IN")}${projectName ? ` for ${projectName}` : ""} was added to your account.`,
+      link: "/investor/transactions"
+    });
+  } catch (error) {
+    console.error("Transaction was recorded, but the investor notification could not be created:", error);
+  }
+};
+// Notices sent to every investor (for example a price change). Read state is kept per investor.
+const investorBroadcastSchema = new mongoose.Schema({
+  title: { type: String, required: true, trim: true, maxlength: 160 },
+  message: { type: String, required: true, trim: true, maxlength: 1000 },
+  link: { type: String, default: "", maxlength: 300 },
+  readBy: { type: [Number], default: [] }
+}, { collection: "investorbroadcastnotifications", timestamps: true, versionKey: false });
+investorBroadcastSchema.index({ createdAt: -1 });
+const InvestorBroadcastNotification = mongoose.model("InvestorBroadcastNotification", investorBroadcastSchema);
 const staffNotificationSchema = new mongoose.Schema({
   recipientRole: { type: String, required: true, enum: ["admin", "manager", "employee"] },
   recipientId: { type: String, required: true, trim: true },
   title: { type: String, required: true, trim: true, maxlength: 160 },
   message: { type: String, required: true, trim: true, maxlength: 1000 },
+  link: { type: String, default: "", maxlength: 300 },
   readAt: { type: Date, default: null }
 }, { collection: "staffnotifications", timestamps: true, versionKey: false });
 staffNotificationSchema.index({ recipientRole: 1, recipientId: 1, createdAt: -1 });
@@ -278,14 +335,14 @@ const whatsappConfigurationSchema = new mongoose.Schema({
 }, { collection: "whatsappconfigurations", timestamps: true, versionKey: false });
 const WhatsAppConfiguration = mongoose.model("WhatsAppConfiguration", whatsappConfigurationSchema);
 
-const notifyStaffNewInvestorBasicDetails = async () => {
+const notifyStaffNewInvestorBasicDetails = async (investorId) => {
   const activeEmployees = await Employee.find({ status: "Active" }).select("id userRole").lean();
   const adminEmail = String(process.env.ADMIN_EMAIL || "").trim().toLowerCase();
   const recipients = [
-    ...(adminEmail ? [{ recipientRole: "admin", recipientId: adminEmail }] : []),
+    ...(adminEmail ? [{ recipientRole: "admin", recipientId: adminEmail, link: `/admin/users/${investorId}` }] : []),
     ...activeEmployees
       .filter((employee) => ["manager", "employee"].includes(employee.userRole))
-      .map((employee) => ({ recipientRole: employee.userRole, recipientId: String(employee.id) }))
+      .map((employee) => ({ recipientRole: employee.userRole, recipientId: String(employee.id), link: "" }))
   ];
 
   if (!recipients.length) return;
@@ -296,12 +353,12 @@ const notifyStaffNewInvestorBasicDetails = async () => {
   })));
 };
 
-const notifyStaffInvestorKycDetails = async (investorName) => {
+const notifyStaffInvestorKycDetails = async (investorId, investorName) => {
   const managers = await Employee.find({ status: "Active", userRole: "manager" }).select("id").lean();
   const adminEmail = String(process.env.ADMIN_EMAIL || "").trim().toLowerCase();
   const recipients = [
-    ...(adminEmail ? [{ recipientRole: "admin", recipientId: adminEmail }] : []),
-    ...managers.map((manager) => ({ recipientRole: "manager", recipientId: String(manager.id) }))
+    ...(adminEmail ? [{ recipientRole: "admin", recipientId: adminEmail, link: `/admin/kyc-approvals/${investorId}` }] : []),
+    ...managers.map((manager) => ({ recipientRole: "manager", recipientId: String(manager.id), link: "" }))
   ];
 
   if (!recipients.length) return;
@@ -1570,13 +1627,46 @@ app.post("/api/admin/whatsapp-configurations", requireStaff("admin"), async (req
   }
 });
 
+const ADMIN_ACTIVITY_NOTIFICATION_LINKS = {
+  Projects: "/admin/projects",
+  Units: "/admin/units",
+  "Pricing Management": "/admin/pricing-management",
+  Careers: "/admin/careers",
+  "KYC Approvals": "/admin/kyc-approvals",
+  "Bank Approvals": "/admin/bank-approvals",
+  Transactions: "/admin/transactions",
+  Support: "/admin/support",
+  Employees: "/admin/employees",
+  Settings: "/admin/settings",
+  Configurations: "/admin/configurations",
+  "Home Configurations": "/admin/home-configurations",
+  "Site Statistics": "/admin/site-statistics"
+};
+
 app.get("/api/staff/notifications", requireStaff("admin", "manager", "employee"), async (req, res) => {
   try {
     const recipientId = req.staff.userRole === "admin" ? req.staff.email : String(req.staff.id);
-    const notifications = await StaffNotification.find({
+    const staffNotifications = await StaffNotification.find({
       recipientRole: req.staff.userRole,
       recipientId
     }).sort({ createdAt: -1 }).lean();
+    const sectionActivityModel = mongoose.models.SectionActivity;
+    const activities = req.staff.userRole === "admin" && sectionActivityModel
+      ? await sectionActivityModel.find({ recipientType: "admin", recipientKey: "admin" }).sort({ createdAt: -1 }).lean()
+      : [];
+    const activityNotifications = activities
+      .filter((activity) => !staffNotifications.some((notification) =>
+        notification.title === activity.title &&
+        notification.message === activity.message &&
+        Math.abs(new Date(notification.createdAt).getTime() - new Date(activity.createdAt).getTime()) < 60000
+      ))
+      .map((activity) => ({
+        ...activity,
+        _id: `section:${activity._id}`,
+        link: activity.link || ADMIN_ACTIVITY_NOTIFICATION_LINKS[activity.section] || "/admin/admindashboard"
+      }));
+    const notifications = [...staffNotifications, ...activityNotifications]
+      .sort((first, second) => new Date(second.createdAt) - new Date(first.createdAt));
     return res.json({
       unreadCount: notifications.filter((notification) => !notification.readAt).length,
       notifications
@@ -1587,15 +1677,56 @@ app.get("/api/staff/notifications", requireStaff("admin", "manager", "employee")
   }
 });
 
-app.patch("/api/staff/notifications/read-all", requireStaff("admin", "manager", "employee"), async (req, res) => {
+app.patch("/api/staff/notifications/:id/read", requireStaff("admin", "manager", "employee"), async (req, res) => {
   try {
+    if (req.params.id.startsWith("section:")) {
+      if (req.staff.userRole !== "admin") return res.status(404).json({ message: "Notification not found." });
+      const activityId = req.params.id.slice("section:".length);
+      if (!mongoose.isValidObjectId(activityId)) return res.status(400).json({ message: "Invalid notification." });
+      const sectionActivityModel = mongoose.models.SectionActivity;
+      if (!sectionActivityModel) return res.status(404).json({ message: "Notification not found." });
+      await sectionActivityModel.updateOne({
+        _id: activityId,
+        recipientType: "admin",
+        recipientKey: "admin",
+        readAt: null
+      }, { $set: { readAt: new Date() } });
+      return res.json({ ok: true });
+    }
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ message: "Invalid notification." });
     const recipientId = req.staff.userRole === "admin" ? req.staff.email : String(req.staff.id);
-    const result = await StaffNotification.updateMany({
+    await StaffNotification.updateOne({
+      _id: req.params.id,
       recipientRole: req.staff.userRole,
       recipientId,
       readAt: null
     }, { $set: { readAt: new Date() } });
-    return res.json({ updated: result.modifiedCount });
+    return res.json({ ok: true });
+  } catch (error) {
+    console.error("Unable to mark staff notification as read:", error);
+    return res.status(500).json({ message: "Unable to update notification." });
+  }
+});
+
+app.patch("/api/staff/notifications/read-all", requireStaff("admin", "manager", "employee"), async (req, res) => {
+  try {
+    const recipientId = req.staff.userRole === "admin" ? req.staff.email : String(req.staff.id);
+    const staffResult = await StaffNotification.updateMany({
+      recipientRole: req.staff.userRole,
+      recipientId,
+      readAt: null
+    }, { $set: { readAt: new Date() } });
+    let activityUpdated = 0;
+    const sectionActivityModel = mongoose.models.SectionActivity;
+    if (req.staff.userRole === "admin" && sectionActivityModel) {
+      const result = await sectionActivityModel.updateMany({
+        recipientType: "admin",
+        recipientKey: "admin",
+        readAt: null
+      }, { $set: { readAt: new Date() } });
+      activityUpdated = result.modifiedCount;
+    }
+    return res.json({ updated: staffResult.modifiedCount + activityUpdated });
   } catch (error) {
     console.error("Unable to mark staff notifications as read:", error);
     return res.status(500).json({ message: "Unable to update notifications." });
@@ -2271,6 +2402,7 @@ app.post("/api/admin/investors/:userId/process-payment", requireStaff("admin", "
       status: "Completed",
       reference
     });
+    await notifyInvestorOfNewTransaction(ledgerEntry);
 
     project.soldUnits = soldUnits + units;
     project.availableUnits = Math.max(0, totalUnits - project.soldUnits);
@@ -2346,7 +2478,7 @@ const fulfilRazorpayOrder = async (orderId, paymentId) => {
         currentValue: line.amount,
         status: "Active"
       });
-      await InvestorLedgerEntry.create({
+      const ledgerEntry = await InvestorLedgerEntry.create({
         userId: claimed.userId,
         type: "Investment",
         description: `Razorpay payment for ${line.projectName}`.slice(0, 200),
@@ -2355,6 +2487,7 @@ const fulfilRazorpayOrder = async (orderId, paymentId) => {
         status: "Completed",
         reference: `${paymentId}${claimed.lines.length > 1 ? `-${index + 1}` : ""}`
       });
+      await notifyInvestorOfNewTransaction(ledgerEntry);
       if (project) project.soldUnits = Number(project.soldUnits || 0) + line.units;
       items.push({ projectName: line.projectName, units: line.units, amount: line.amount, unit: line.unit, holdingId: holding._id });
     }
@@ -2617,6 +2750,7 @@ app.post("/api/investor/process-payment", requireInvestor, async (req, res) => {
       status: "Completed",
       reference
     });
+    await notifyInvestorOfNewTransaction(ledgerEntry);
 
     project.soldUnits = soldUnits + units;
     project.availableUnits = Math.max(0, totalUnits - project.soldUnits);
@@ -2933,14 +3067,34 @@ app.get("/api/investor/documents", requireInvestor, async (req, res) => {
         project: project ? Object.fromEntries(projectFields.map((key) => [key, project[key]])) : null,
         // the document is only available once the admin has uploaded it for this project
         documentUrl: project?.projectDocument || "",
-        documentName: project?.projectDocumentName || ""
+        documentName: project?.projectDocumentName || "",
+        documentId: project?.projectDocument
+          ? getProjectDocumentId(project.id, project.projectDocument)
+          : ""
       };
     });
+
+    const heldProjects = new Map();
+    holdings.forEach((holding) => {
+      const project = (data?.projects || []).find((item) =>
+        String(item.name || "").trim().toLowerCase() === String(holding.projectName || "").trim().toLowerCase());
+      if (project) heldProjects.set(String(project.id), project);
+    });
+    const projectDocuments = [...heldProjects.values()].flatMap((project) =>
+      getProjectDocumentEntries(project)
+        .filter((document) => document.kind === "vault")
+        .map((document) => ({
+          ...document,
+          projectId: String(project.id),
+          projectName: project.name
+        }))
+    );
 
     return res.json({
       eligibleForLandDocuments: propertyDocuments.length > 0,
       investor,
-      propertyDocuments
+      propertyDocuments,
+      projectDocuments
     });
   } catch (error) {
     console.error("Unable to load investor documents:", error);
@@ -2950,12 +3104,32 @@ app.get("/api/investor/documents", requireInvestor, async (req, res) => {
 
 app.get("/api/investor/notifications", requireInvestor, async (req, res) => {
   try {
-    const notifications = await InvestorNotification.find({ userId: req.investor.userId })
-      .sort({ createdAt: -1 })
-      .lean();
+    const userId = req.investor.userId;
+    const [personal, broadcasts] = await Promise.all([
+      InvestorNotification.find({ userId }).sort({ createdAt: -1 }).limit(100).lean(),
+      InvestorBroadcastNotification.find({}).sort({ createdAt: -1 }).limit(50).lean()
+    ]);
+    const items = [
+      ...personal.map((notification) => ({
+        _id: String(notification._id),
+        title: notification.title,
+        message: notification.message,
+        link: notification.link || "",
+        createdAt: notification.createdAt,
+        readAt: notification.readAt || null
+      })),
+      ...broadcasts.map((broadcast) => ({
+        _id: `broadcast:${broadcast._id}`,
+        title: broadcast.title,
+        message: broadcast.message,
+        link: broadcast.link || "",
+        createdAt: broadcast.createdAt,
+        readAt: (broadcast.readBy || []).includes(userId) ? (broadcast.updatedAt || broadcast.createdAt) : null
+      }))
+    ].sort((first, second) => new Date(second.createdAt) - new Date(first.createdAt));
     return res.json({
-      unreadCount: notifications.filter((notification) => !notification.readAt).length,
-      notifications: notifications.map(({ userId, ...notification }) => notification)
+      unreadCount: items.filter((notification) => !notification.readAt).length,
+      notifications: items
     });
   } catch (error) {
     console.error("Unable to load investor notifications:", error);
@@ -2965,14 +3139,34 @@ app.get("/api/investor/notifications", requireInvestor, async (req, res) => {
 
 app.patch("/api/investor/notifications/read-all", requireInvestor, async (req, res) => {
   try {
-    const result = await InvestorNotification.updateMany(
-      { userId: req.investor.userId, readAt: null },
-      { $set: { readAt: new Date() } }
-    );
-    return res.json({ updated: result.modifiedCount });
+    const userId = req.investor.userId;
+    const [personal, broadcasts] = await Promise.all([
+      InvestorNotification.updateMany({ userId, readAt: null }, { $set: { readAt: new Date() } }),
+      InvestorBroadcastNotification.updateMany({ readBy: { $ne: userId } }, { $addToSet: { readBy: userId } })
+    ]);
+    return res.json({ updated: personal.modifiedCount + broadcasts.modifiedCount });
   } catch (error) {
     console.error("Unable to mark investor notifications as read:", error);
     return res.status(500).json({ message: "Unable to update notifications." });
+  }
+});
+
+app.patch("/api/investor/notifications/:id/read", requireInvestor, async (req, res) => {
+  const userId = req.investor.userId;
+  const id = String(req.params.id || "");
+  try {
+    if (id.startsWith("broadcast:")) {
+      const broadcastId = id.slice("broadcast:".length);
+      if (!mongoose.isValidObjectId(broadcastId)) return res.status(400).json({ message: "Invalid notification." });
+      await InvestorBroadcastNotification.updateOne({ _id: broadcastId }, { $addToSet: { readBy: userId } });
+    } else {
+      if (!mongoose.isValidObjectId(id)) return res.status(400).json({ message: "Invalid notification." });
+      await InvestorNotification.updateOne({ _id: id, userId, readAt: null }, { $set: { readAt: new Date() } });
+    }
+    return res.json({ ok: true });
+  } catch (error) {
+    console.error("Unable to mark investor notification as read:", error);
+    return res.status(500).json({ message: "Unable to update notification." });
   }
 });
 
@@ -3040,7 +3234,8 @@ app.post("/api/investor/support/call-request", requireInvestor, async (req, res)
           recipientRole: "admin",
           recipientId: adminEmail,
           title: "Investor requested a call",
-          message: `${fullName || "An investor"}${mobileNumber ? ` (${mobileNumber})` : ""} asked for a call: ${subject}`
+          message: `${fullName || "An investor"}${mobileNumber ? ` (${mobileNumber})` : ""} asked for a call: ${subject}`,
+          link: `/admin/support?requestId=${encodeURIComponent(String(ticket._id))}`
         });
       } catch (notificationError) {
         console.error("Call request saved, but the admin notification failed:", notificationError);
@@ -3221,7 +3416,7 @@ app.post("/api/users", async (req, res) => {
       throw error;
     }
     try {
-      await notifyStaffNewInvestorBasicDetails();
+      await notifyStaffNewInvestorBasicDetails(user.id);
     } catch (notificationError) {
       console.error("Investor details were saved, but staff notifications could not be sent:", notificationError);
     }
@@ -3321,7 +3516,7 @@ app.patch("/api/users/registration-details", async (req, res) => {
     await saveDashboard(data);
     if (nomineeInfo) {
       try {
-        await notifyStaffInvestorKycDetails(user.fullName || "An investor");
+        await notifyStaffInvestorKycDetails(user.id, user.fullName || "An investor");
       } catch (notificationError) {
         console.error("Nominee details were saved, but KYC notifications could not be sent:", notificationError);
       }
@@ -3774,6 +3969,39 @@ app.patch("/api/projects/:id", parseProjectUpload, async (req, res) => {
       console.error("Unable to revalue investor holdings:", revaluationError);
     }
 
+    const existingDocumentIds = new Set(getProjectDocumentEntries(project).map((document) => document.id));
+    const addedDocuments = getProjectDocumentEntries(nextProject)
+      .filter((document) => !existingDocumentIds.has(document.id));
+    if (addedDocuments.length > 0) {
+      try {
+        const holdings = await InvestorHolding.find({
+          $or: [projectNameMatch(project.name), projectNameMatch(nextProject.name)]
+        }).select("userId").lean();
+        const userIds = [...new Set(holdings.map((holding) => Number(holding.userId)))];
+        const notifications = userIds.flatMap((userId) => addedDocuments.map((document) => ({
+          userId,
+          title: "New project document",
+          message: `${document.name} was added for ${nextProject.name}.`,
+          link: `/investor/documents?documentId=${encodeURIComponent(document.id)}`
+        })));
+        if (notifications.length > 0) await InvestorNotification.insertMany(notifications);
+      } catch (notificationError) {
+        console.error("Project documents were added, but investor notifications could not be sent:", notificationError);
+      }
+    }
+
+    if (Number(project.currentValue) !== Number(nextProject.currentValue)) {
+      try {
+        await InvestorBroadcastNotification.create({
+          title: "Project price updated",
+          message: `${nextProject.name}: the current price is now ₹${Number(nextProject.currentValue).toLocaleString("en-IN")}.`,
+          link: `/investor/projects/${nextProject.id}`
+        });
+      } catch (broadcastError) {
+        console.error("Price change was saved, but investor notices could not be sent:", broadcastError);
+      }
+    }
+
     res.json({ project: nextProject, stats: { totalUnits: data.stats.totalUnits }, revaluedHoldings });
   } catch (error) {
     console.error(error);
@@ -3933,11 +4161,17 @@ app.post("/api/projects", requireStaff("admin", "manager"), parseProjectUpload, 
           .filter((employee) => ["manager", "employee"].includes(employee.userRole))
           .map((employee) => ({ recipientRole: employee.userRole, recipientId: String(employee.id) }))
       ];
-      const staffNotifications = staffRecipients.map((recipient) => ({ ...recipient, title, message }));
+      const staffNotifications = staffRecipients.map((recipient) => ({
+        ...recipient,
+        title,
+        message,
+        link: recipient.recipientRole === "admin" ? `/admin/projects/${project.id}` : ""
+      }));
       const investorNotifications = (data.users || []).map((user) => ({
         userId: Number(user.id),
         title,
-        message
+        message,
+        link: `/investor/projects/${project.id}`
       }));
       await Promise.all([
         staffNotifications.length ? StaffNotification.insertMany(staffNotifications) : Promise.resolve(),

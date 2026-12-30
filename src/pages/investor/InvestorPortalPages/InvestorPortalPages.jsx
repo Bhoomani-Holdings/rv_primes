@@ -14,7 +14,7 @@ import {
   FiPhoneCall
 } from "react-icons/fi";
 import { RiWallet3Line } from "react-icons/ri";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { ROUTES } from "../../../routes/routesPath";
 import { apiAssetUrl } from "../../../config/api";
 import {
@@ -28,7 +28,8 @@ import {
   getInvestorTransactions,
   getInvestorWallet,
   getInvestorWithdrawals,
-  markInvestorNotificationsRead
+  markInvestorNotificationsRead,
+  markInvestorNotificationRead
 } from "../../../services/investorService";
 import DocumentTemplate from "../../../components/DocumentTemplate/DocumentTemplate";
 import SupportTicket from "../../../components/SupportTicket/SupportTicket";
@@ -58,7 +59,7 @@ const pageDetails = {
   },
   documents: {
     title: "Documents",
-    description: "Property documents for the projects you bought or leased, filled with your details.",
+    description: "Review documents added to projects you invested in, along with your purchase and lease documents.",
     icon: FiFileText
   },
   notifications: {
@@ -79,6 +80,7 @@ const currency = new Intl.NumberFormat("en-IN", {
   maximumFractionDigits: 2
 });
 const emptyEntries = [];
+const NEW_TRANSACTION_WINDOW_MS = 24 * 60 * 60 * 1000;
 const formatCurrency = (amount) => currency.format(Number(amount) || 0);
 const formatDate = (value) => {
   if (!value) return "—";
@@ -86,6 +88,10 @@ const formatDate = (value) => {
   return Number.isNaN(date.getTime())
     ? "—"
     : new Intl.DateTimeFormat("en-IN", { dateStyle: "medium" }).format(date);
+};
+const isNewTransaction = (createdAt, now) => {
+  const timestamp = new Date(createdAt).getTime();
+  return Number.isFinite(timestamp) && timestamp <= now && now - timestamp < NEW_TRANSACTION_WINDOW_MS;
 };
 
 const loadPageData = async (page) => {
@@ -114,7 +120,15 @@ const loadPageData = async (page) => {
   }
 };
 
-function PageTable({ columns, rows, emptyMessage, emptyAsRow = false }) {
+function PageTable({
+  columns,
+  rows,
+  emptyMessage,
+  emptyAsRow = false,
+  rowClassName,
+  onRowClick,
+  selectedRowId
+}) {
   if (rows.length === 0 && !emptyAsRow) {
     return <div className="investor-portal__empty">{emptyMessage}</div>;
   }
@@ -129,7 +143,19 @@ function PageTable({ columns, rows, emptyMessage, emptyAsRow = false }) {
           {rows.length === 0
             ? <tr className="investor-portal__table-empty"><td colSpan={columns.length}>{emptyMessage}</td></tr>
             : rows.map((row) => (
-            <tr key={row.id}>
+            <tr
+              key={row.id}
+              className={rowClassName?.(row) || ""}
+              aria-selected={onRowClick ? row.id === selectedRowId : undefined}
+              tabIndex={onRowClick ? 0 : undefined}
+              onClick={onRowClick ? () => onRowClick(row) : undefined}
+              onKeyDown={onRowClick ? (event) => {
+                if (event.key === "Enter" || event.key === " ") {
+                  event.preventDefault();
+                  onRowClick(row);
+                }
+              } : undefined}
+            >
               {columns.map((column) => (
                 <td key={column.key}>
                   {column.key === "status"
@@ -159,6 +185,21 @@ function SummaryCard({ label, value, note, icon: Icon }) {
 }
 
 function InvestorPortalPage({ page }) {
+  const location = useLocation();
+  const targetDocumentId = new URLSearchParams(location.search).get("documentId");
+  // Opening a notification marks it read and goes to the page it refers to.
+  const openNotification = async (notification) => {
+    if (!notification.readAt) {
+      try {
+        await markInvestorNotificationRead(notification._id);
+        window.dispatchEvent(new Event("investor-notifications-updated"));
+      } catch (openError) {
+        console.error("Unable to mark notification as read:", openError);
+      }
+    }
+    if (notification.link) navigate(notification.link);
+  };
+
   const details = pageDetails[page];
   const navigate = useNavigate();
   const [data, setData] = useState(null);
@@ -167,6 +208,8 @@ function InvestorPortalPage({ page }) {
   const [reloadKey, setReloadKey] = useState(0);
   const [filter, setFilter] = useState("All");
   const [search, setSearch] = useState("");
+  const [selectedTransactionId, setSelectedTransactionId] = useState("");
+  const [transactionNow, setTransactionNow] = useState(() => Date.now());
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState("");
   const [supportForm, setSupportForm] = useState({ subject: "", category: "Other", message: "" });
@@ -193,6 +236,47 @@ function InvestorPortalPage({ page }) {
     return () => { active = false; };
   }, [page, reloadKey]);
 
+  useEffect(() => {
+    const interval = window.setInterval(() => setTransactionNow(Date.now()), 60000);
+    return () => window.clearInterval(interval);
+  }, []);
+
+  useEffect(() => {
+    if (!["notifications", "transactions"].includes(page)) return undefined;
+    let active = true;
+    const refreshPage = () => {
+      loadPageData(page)
+        .then((result) => {
+          if (!active) return;
+          setData(result);
+          setError("");
+        })
+        .catch((loadError) => {
+          if (active) setError(loadError.message || `Unable to refresh ${page}.`);
+        });
+    };
+    const interval = window.setInterval(refreshPage, 15000);
+    if (page === "notifications") {
+      window.addEventListener("investor-notifications-updated", refreshPage);
+    }
+    window.addEventListener("focus", refreshPage);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+      if (page === "notifications") {
+        window.removeEventListener("investor-notifications-updated", refreshPage);
+      }
+      window.removeEventListener("focus", refreshPage);
+    };
+  }, [page]);
+
+  useEffect(() => {
+    if (page !== "documents" || loading || !targetDocumentId) return;
+    const target = [...window.document.querySelectorAll("[data-investor-document-id]")]
+      .find((element) => element.dataset.investorDocumentId === targetDocumentId);
+    target?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [page, loading, data, targetDocumentId]);
+
   const entries = Array.isArray(data?.entries) ? data.entries : emptyEntries;
   const filteredEntries = useMemo(() => entries.filter((entry) => {
     const filterMatches = filter === "All" ||
@@ -206,6 +290,7 @@ function InvestorPortalPage({ page }) {
   const transactionRows = (items) => items.map((entry) => ({
     id: entry._id || entry.reference,
     date: formatDate(entry.createdAt),
+    createdAt: entry.createdAt,
     description: entry.description,
     type: entry.type,
     project: entry.projectName,
@@ -398,6 +483,13 @@ function InvestorPortalPage({ page }) {
             columns={[{ key: "date", label: "Date" }, { key: "description", label: "Description" }, { key: "type", label: "Type" }, { key: "project", label: "Project" }, { key: "reference", label: "Reference" }, { key: "amount", label: "Amount" }, { key: "status", label: "Status" }]}
             rows={transactionRows(filteredEntries)}
             emptyMessage="No transactions match this view."
+            selectedRowId={selectedTransactionId}
+            onRowClick={(row) => setSelectedTransactionId(row.id)}
+            rowClassName={(row) => row.id === selectedTransactionId
+              ? "investor-portal__transaction-row--selected"
+              : isNewTransaction(row.createdAt, transactionNow)
+                ? "investor-portal__transaction-row--new"
+                : "investor-portal__transaction-row--old"}
           />
         </section>
       )}
@@ -420,11 +512,16 @@ function InvestorPortalPage({ page }) {
               : (
                 <div className="investor-portal__property-doc-list">
                   {data.propertyDocuments.map((doc, index) => (
-                    <div className="investor-portal__property-doc-item" key={doc.id}>
+                    <div
+                      className={`investor-portal__property-doc-item ${doc.documentId === targetDocumentId ? "is-new-document" : ""}`}
+                      data-investor-document-id={doc.documentId || undefined}
+                      key={doc.id}
+                    >
                     <article className="investor-portal__property-doc">
                       <div className="investor-portal__property-doc-icon" aria-hidden="true">DOCX</div>
                       <div className="investor-portal__property-doc-body">
                         <h3>{doc.name}</h3>
+                        {doc.documentId === targetDocumentId && <p className="investor-portal__new-document-badge">Newly added document</p>}
                         <p>
                           {doc.projectName}
                           {doc.location ? ` · ${doc.location}` : ""}
@@ -448,7 +545,7 @@ function InvestorPortalPage({ page }) {
                           title={doc.name}
                           readOnly
                           showInvestor={false}
-                          defaultOpen={index === 0}
+                          defaultOpen={doc.documentId === targetDocumentId || index === 0}
                           project={doc.project || {}}
                           holding={doc}
                           investor={data.investor}
@@ -463,6 +560,37 @@ function InvestorPortalPage({ page }) {
                 </div>
               )}
           </section>
+          <section className="investor-portal__documents-col investor-portal__documents-col--project">
+            <div className="investor-portal__panel-heading">
+              <div>
+                <h2>Project documents</h2>
+                <p>Documents added to projects in your investment portfolio</p>
+              </div>
+            </div>
+            {(data?.projectDocuments || []).length === 0
+              ? <div className="investor-portal__empty">No project documents have been added for your investments yet.</div>
+              : (
+                <div className="investor-portal__property-doc-list">
+                  {data.projectDocuments.map((doc) => (
+                    <article
+                      className={`investor-portal__property-doc investor-portal__project-document ${doc.id === targetDocumentId ? "is-new-document" : ""}`}
+                      data-investor-document-id={doc.id}
+                      key={doc.id}
+                    >
+                      <div className="investor-portal__property-doc-icon" aria-hidden="true">FILE</div>
+                      <div className="investor-portal__property-doc-body">
+                        <h3>{doc.name}</h3>
+                        {doc.id === targetDocumentId && <p className="investor-portal__new-document-badge">Newly added document</p>}
+                        <p>{doc.projectName}{doc.category ? ` · ${doc.category}` : ""}</p>
+                        <a href={apiAssetUrl(doc.url)} target="_blank" rel="noopener noreferrer">
+                          Open document →
+                        </a>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              )}
+          </section>
         </div>
       )}
 
@@ -472,9 +600,26 @@ function InvestorPortalPage({ page }) {
             ? <div className="investor-portal__empty">You have no notifications.</div>
             : <div className="investor-portal__notification-list">
               {data.notifications.map((notification) => (
-                <article className={`investor-portal__notification ${notification.readAt ? "" : "is-unread"}`} key={notification._id}>
+                <article
+                  className={`investor-portal__notification is-clickable ${notification.readAt ? "" : "is-unread"}`}
+                  key={notification._id}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => openNotification(notification)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault();
+                      openNotification(notification);
+                    }
+                  }}
+                >
                   <span><FiBell aria-hidden="true" /></span>
-                  <div><h2>{notification.title}</h2><p>{notification.message}</p><small>{formatDate(notification.createdAt)}</small></div>
+                  <div>
+                    <h2>{notification.title}</h2>
+                    <p>{notification.message}</p>
+                    <small>{formatDate(notification.createdAt)}</small>
+                    {notification.link && <em className="investor-portal__notification-open">Open details →</em>}
+                  </div>
                   {!notification.readAt && <b>New</b>}
                 </article>
               ))}

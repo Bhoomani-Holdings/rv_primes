@@ -52,6 +52,7 @@ export const ROUTES = {
     // Admin
     ADMIN: "/admin",
     ADMIN_DASHBOARD: "/admin/admindashboard",
+    ADMIN_UNITS: "/admin/units",
     ADMIN_USERS: "/admin/users",
     ADMIN_EMPLOYEES: "/admin/employees",
     ADMIN_PROJECTS: "/admin/projects",
@@ -60,6 +61,7 @@ export const ROUTES = {
     ADMIN_TRANSACTIONS: "/admin/transactions",
     ADMIN_BANK_APPROVALS: "/admin/bank-approvals",
     ADMIN_SITE_STATISTICS: "/admin/site-statistics",
+    ADMIN_PRICING_MANAGEMENT: "/admin/pricing-management",
     ADMIN_SETTINGS: "/admin/settings",
     ADMIN_CONFIGURATIONS: "/admin/configurations",
     ADMIN_HOME_CONFIGURATIONS: "/admin/home-configurations",

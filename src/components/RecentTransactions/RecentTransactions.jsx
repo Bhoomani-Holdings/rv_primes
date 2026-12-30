@@ -3,11 +3,28 @@ import { API_URL } from "../../config/api";
 import "./RecentTransactions.css";
 
 const REFRESH_MS = 10000;
+const NEW_TRANSACTION_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+const isCompletedStatus = (status) =>
+  ["completed", "done", "paid", "success", "successful"].includes(String(status || "").toLowerCase());
+const isNewTransaction = (createdAt, now) => {
+  const timestamp = new Date(createdAt).getTime();
+  return Number.isFinite(timestamp) && timestamp <= now && now - timestamp < NEW_TRANSACTION_WINDOW_MS;
+};
 
 function RecentTransactions({ accessToken, onViewAll }) {
   const [transactions, setTransactions] = useState(null);
   const [error, setError] = useState("");
   const [showAll, setShowAll] = useState(false);
+  const [selectedTransactionId, setSelectedTransactionId] = useState("");
+  const [now, setNow] = useState(0);
+
+  useEffect(() => {
+    const updateNow = () => setNow(Date.now());
+    updateNow();
+    const interval = window.setInterval(updateNow, 60000);
+    return () => window.clearInterval(interval);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -52,7 +69,24 @@ function RecentTransactions({ accessToken, onViewAll }) {
       {rows.length > 0 && (
         <ul className="transactions-list">
           {rows.map((item) => (
-            <li key={item.id}>
+            <li
+              key={item.id}
+              className={item.id === selectedTransactionId
+                ? "transactions-list__row--selected"
+                : isNewTransaction(item.date, now)
+                  ? "transactions-list__row--new"
+                  : "transactions-list__row--old"}
+              role="button"
+              tabIndex={0}
+              aria-selected={item.id === selectedTransactionId}
+              onClick={() => setSelectedTransactionId(item.id)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" || event.key === " ") {
+                  event.preventDefault();
+                  setSelectedTransactionId(item.id);
+                }
+              }}
+            >
               <div>
                 <strong>{item.investor}</strong>
                 <span>{item.project}</span>
@@ -60,7 +94,7 @@ function RecentTransactions({ accessToken, onViewAll }) {
               <div className="transactions-list__end">
                 <strong>₹ {item.amount.toLocaleString("en-IN")}</strong>
                 <span>
-                  <span className={item.status === "Completed" ? "payment-success" : "payment-pending"}>{item.status}</span>
+                  <span className={isCompletedStatus(item.status) ? "payment-success" : "payment-pending"}>{item.status}</span>
                   {" "}{new Date(item.date).toLocaleDateString("en-IN")}
                 </span>
               </div>

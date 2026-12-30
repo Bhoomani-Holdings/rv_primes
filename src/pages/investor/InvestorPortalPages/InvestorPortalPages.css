@@ -200,6 +200,58 @@
   border-bottom: 0;
 }
 
+.investor-portal__transaction-row--new td {
+  border-bottom-color: #c7e7d0;
+  background: #e8f7ed;
+  color: #185c32;
+}
+
+.investor-portal__transaction-row--old td {
+  border-bottom-color: #f0ddb1;
+  background: #fff4d9;
+  color: #76520c;
+}
+
+.investor-portal__transaction-row--selected td {
+  border-bottom-color: #1d5ed1;
+  background: #2369e9;
+  color: #fff;
+}
+
+.investor-portal__transaction-row--selected .investor-portal__status {
+  background: #fff;
+  color: #155ac7;
+}
+
+.investor-portal__transaction-row--new .investor-portal__status--completed,
+.investor-portal__transaction-row--new .investor-portal__status--done,
+.investor-portal__transaction-row--new .investor-portal__status--paid,
+.investor-portal__transaction-row--new .investor-portal__status--success,
+.investor-portal__transaction-row--new .investor-portal__status--successful {
+  background: #d1fae5;
+  color: #166534;
+}
+
+.investor-portal__transaction-row--old .investor-portal__status--completed,
+.investor-portal__transaction-row--old .investor-portal__status--done,
+.investor-portal__transaction-row--old .investor-portal__status--paid,
+.investor-portal__transaction-row--old .investor-portal__status--success,
+.investor-portal__transaction-row--old .investor-portal__status--successful {
+  background: #ffebb8;
+  color: #805600;
+}
+
+.investor-portal__transaction-row--new,
+.investor-portal__transaction-row--old,
+.investor-portal__transaction-row--selected {
+  cursor: pointer;
+}
+
+.investor-portal__table tr[tabindex="0"]:focus-visible {
+  outline: 2px solid #155ac7;
+  outline-offset: -2px;
+}
+
 .investor-portal__status {
   display: inline-flex;
   align-items: center;
@@ -212,10 +264,13 @@
 }
 
 .investor-portal__status--completed,
+.investor-portal__status--done,
 .investor-portal__status--paid,
+.investor-portal__status--success,
+.investor-portal__status--successful,
 .investor-portal__status--resolved {
-  background: #e7f8ef;
-  color: #15803d;
+  background: #eaf2ff;
+  color: #155ac7;
 }
 
 .investor-portal__status--pending,
@@ -739,6 +794,29 @@
 
 .investor-portal__property-doc-item { display: grid; gap: 10px; min-width: 0; }
 
+.investor-portal__property-doc-item.is-new-document,
+.investor-portal__project-document.is-new-document {
+  scroll-margin-top: 110px;
+}
+
+.investor-portal__property-doc-item.is-new-document .investor-portal__property-doc,
+.investor-portal__project-document.is-new-document {
+  border-color: #1667db;
+  background: #eff6ff;
+  box-shadow: 0 0 0 3px rgb(22 103 219 / 12%);
+}
+
+.investor-portal__new-document-badge {
+  display: inline-block;
+  margin: 0 0 8px !important;
+  border-radius: 999px;
+  padding: 4px 9px;
+  background: #dbeafe;
+  color: #155ac7 !important;
+  font-size: 11px !important;
+  font-weight: 700;
+}
+
 .investor-portal__property-doc {
   display: grid;
   grid-template-columns: auto 1fr;
@@ -805,6 +883,14 @@
   line-height: 1.4;
 }
 
+.investor-portal__project-document a {
+  display: inline-block;
+  margin-top: 6px;
+  color: #155ac7;
+  font-size: 13px;
+  font-weight: 700;
+}
+
 @media (max-width: 900px) {
   .investor-portal__documents-layout {
     grid-template-columns: 1fr;
@@ -819,3 +905,23 @@
 .investor-portal__call-notice{margin:0;color:#15803d;font-size:13px}
 .support-ticket__panel>p{margin:10px 0 0;color:#526579;font-size:12px}
 @media (max-width:480px){.investor-portal__support-actions .investor-portal__button{flex:1 1 100%}}
+
+.investor-portal__notification.is-clickable {
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.investor-portal__notification.is-clickable:hover,
+.investor-portal__notification.is-clickable:focus-visible {
+  box-shadow: 0 8px 22px -16px rgba(20, 24, 36, 0.5);
+  outline: none;
+}
+
+.investor-portal__notification-open {
+  display: inline-block;
+  margin-top: 6px;
+  color: #5b2d4a;
+  font-size: 12.5px;
+  font-style: normal;
+  font-weight: 700;
+}

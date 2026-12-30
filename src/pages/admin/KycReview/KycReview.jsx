@@ -87,7 +87,10 @@ export default function KycReview({ basePath = ROUTES.ADMIN_KYC_APPROVALS } = {}
     <section className="kyc-review-content">
       <div className="dashboard-card kyc-review-card">
         <div className="kyc-review-heading">
-          <h1>KYC Approvals</h1>
+          <div>
+            <h1>KYC Approvals</h1>
+            <p>Select an investor to view their details.</p>
+          </div>
           <span>{users.filter((user) => hasSubmittedKycDocuments(user.kycDetails)).length} submissions</span>
         </div>
         {error && <p className="kyc-review-error" role="alert">{error}</p>}
@@ -117,12 +120,15 @@ export default function KycReview({ basePath = ROUTES.ADMIN_KYC_APPROVALS } = {}
                       key={user.id}
                       className="kyc-review-row"
                       tabIndex={0}
-                      onDoubleClick={() => openInvestorDetails(user.id)}
+                      onClick={() => openInvestorDetails(user.id)}
                       onKeyDown={(event) => {
-                        if (event.key === "Enter") openInvestorDetails(user.id);
+                        if (event.key === "Enter" || event.key === " ") {
+                          event.preventDefault();
+                          openInvestorDetails(user.id);
+                        }
                       }}
                     >
-                      <td title="Double-click to view investor details">{user.investorId || "-"}</td>
+                      <td title="Click to view investor details">{user.investorId || "-"}</td>
                       <td><strong>{user.fullName || "-"}</strong></td>
                       <td>{user.email || "-"}</td>
                       <td>

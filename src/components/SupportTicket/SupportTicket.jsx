@@ -8,7 +8,7 @@ export default function SupportTicket({ id, name, subject, status, isCall, isOpe
   const panelId = `support-chat-${id}`;
 
   return (
-    <article className={`support-ticket${isOpen ? " is-open" : ""}`}>
+    <article id={`support-request-${id}`} className={`support-ticket${isOpen ? " is-open" : ""}`}>
       <div className="support-ticket__row">
         <span className="support-ticket__id">{ticketCode(id)}</span>
         <span className="support-ticket__name">{name}</span>

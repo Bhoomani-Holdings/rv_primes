@@ -95,17 +95,23 @@ th {
 }
 
 .status-active,
-.payment-success,
 .payment-pending {
   padding: 5px 10px;
   border-radius: 20px;
   font-size: 12px;
 }
 
-.status-active,
-.payment-success {
+.status-active {
   color: #25855a;
   background: #eaf8f1;
+}
+
+.payment-success {
+  padding: 5px 10px;
+  border-radius: 20px;
+  background: #eaf2ff;
+  color: #155ac7;
+  font-size: 12px;
 }
 
 .status-inactive {

@@ -3,14 +3,15 @@ import { Navigate, useNavigate, useParams } from "react-router-dom";
 import { getDashboardData } from "../../../services/dashboardService";
 import { getUsers } from "../../../services/userService";
 import { getAdminSectionCounts, markAdminSectionRead } from "../../../services/sectionActivityService";
+import { markStaffNotificationRead } from "../../../services/staffNotificationService";
 
 // Elements that show a badge from section activity (Users and Notifications have their own counts).
 const ADMIN_TRACKED_SECTIONS = [
   "Projects", "Units", "Pricing Management", "Employees", "Careers", "KYC Approvals",
-  "Bank Approvals", "Transactions", "Reports", "Settings", "Configurations",
+  "Bank Approvals", "Transactions", "Reports", "Support", "Settings", "Configurations",
   "Home Configurations", "Site Statistics",
 ];
-import { endStaffSession, getStaffSession } from "../../../services/staffSupportService";
+import { endStaffSession, getStaffSession, getStaffSupportRequests } from "../../../services/staffSupportService";
 
 import { ROUTES } from "../../../routes/routesPath";
 import Sidebar from "../../../components/Sidebar/Sidebar";
@@ -67,6 +68,7 @@ function AdminDashboard({ initialPage = "Dashboard" }) {
   const [error, setError] = useState("");
   const [activePage, setActivePage] = useState(initialPage);
   const [pendingUserCount, setPendingUserCount] = useState(0);
+  const [notificationNavigationError, setNotificationNavigationError] = useState("");
 
   useEffect(() => {
     setActivePage(initialPage);
@@ -95,6 +97,114 @@ function AdminDashboard({ initialPage = "Dashboard" }) {
       });
     return () => { active = false; };
   }, [adminSession, isAuthenticatedAdmin]);
+
+  const resolveStaffNotificationLink = async (notification) => {
+    const { title, message = "", link = "" } = notification;
+    const projectLink = link.match(/^\/admin\/projects\/([^/?]+)$/);
+    if (title === "New project added" && !projectLink) {
+      const projectName = message.match(/^(.+) has been added\.$/)?.[1];
+      if (projectName) {
+        const data = await getDashboardData();
+        const project = data.projects?.find((item) => item.name === projectName);
+        if (project) return `${ROUTES.ADMIN_PROJECTS}/${project.id ?? project._id}`;
+      }
+    } else if (projectLink) {
+      return link;
+    }
+
+    if (title === "Investor completed KYC details") {
+      if (/^\/admin\/kyc-approvals\/[^/?]+$/.test(link)) return link;
+      const investorName = message.match(/^(.+) filled KYC details\.$/)?.[1];
+      const users = await getUsers();
+      const user = users.find((item) => item.fullName === investorName);
+      if (user) return `${ROUTES.ADMIN_KYC_APPROVALS}/${user.id}`;
+    }
+
+    if (title === "New Investor submitted basic details") {
+      if (/^\/admin\/users\/[^/?]+$/.test(link)) return link;
+      const oldKycLink = link.match(/^\/admin\/kyc-approvals\/([^/?]+)$/);
+      if (oldKycLink) return `${ROUTES.ADMIN_USERS}/${oldKycLink[1]}`;
+
+      const orderedBasicNotifications = staffNotifications.notifications
+        .filter((item) => item.title === title)
+        .sort((first, second) => new Date(first.createdAt) - new Date(second.createdAt));
+      const basicIndex = orderedBasicNotifications.findIndex((item) => item._id === notification._id);
+      const notificationTime = new Date(notification.createdAt).getTime();
+      const nextBasicTime = orderedBasicNotifications[basicIndex + 1]
+        ? new Date(orderedBasicNotifications[basicIndex + 1].createdAt).getTime()
+        : Infinity;
+      const matchWindowEnd = Math.min(nextBasicTime, notificationTime + 24 * 60 * 60 * 1000);
+      const relatedKycNotification = staffNotifications.notifications
+        .filter((item) => item.title === "Investor completed KYC details")
+        .filter((item) => {
+          const createdAt = new Date(item.createdAt).getTime();
+          return createdAt >= notificationTime && createdAt < matchWindowEnd;
+        })
+        .sort((first, second) => new Date(first.createdAt) - new Date(second.createdAt))[0];
+      const investorName = relatedKycNotification?.message.match(/^(.+) filled KYC details\.$/)?.[1];
+      if (investorName) {
+        const users = await getUsers();
+        const user = users.find((item) => item.fullName === investorName);
+        if (user) return `${ROUTES.ADMIN_USERS}/${user.id}`;
+      }
+    }
+
+    if (title === "Investor requested a call") {
+      if (/^\/admin\/support\?requestId=[^&]+$/.test(link)) return link;
+      const callSubject = message.match(/ asked for a call: (.+)$/)?.[1];
+      if (callSubject) {
+        const { requests } = await getStaffSupportRequests(adminSession.accessToken);
+        const digitsInMessage = message.replace(/\D/g, "");
+        const matches = (requests || []).filter((request) =>
+          request.type === "call" &&
+          request.subject === callSubject &&
+          message.includes(request.investor?.fullName || "") &&
+          (!request.investor?.mobileNumber ||
+            digitsInMessage.includes(request.investor.mobileNumber.replace(/\D/g, "")))
+        );
+        matches.sort((first, second) =>
+          Math.abs(new Date(first.submittedAt).getTime() - new Date(notification.createdAt).getTime()) -
+          Math.abs(new Date(second.submittedAt).getTime() - new Date(notification.createdAt).getTime())
+        );
+        if (matches[0]) {
+          return `${ROUTES.ADMIN_SUPPORT}?requestId=${encodeURIComponent(matches[0].id)}`;
+        }
+      }
+    }
+
+    if ([
+      "New project added",
+      "New Investor submitted basic details",
+      "Investor completed KYC details",
+      "Investor requested a call"
+    ].includes(title)) return "";
+    return link;
+  };
+
+  // Opening a notification marks it read and goes to the page it refers to.
+  const openStaffNotification = async (notification) => {
+    setNotificationNavigationError("");
+    try {
+      if (!notification.readAt) await markStaffNotificationRead(adminSession.accessToken, notification._id);
+    } catch (openError) {
+      console.error("Unable to mark notification as read:", openError);
+    }
+    window.dispatchEvent(new Event("staff-notifications-updated"));
+    window.dispatchEvent(new Event("section-activity-updated"));
+    try {
+      const link = await resolveStaffNotificationLink(notification);
+      if (link) {
+        navigate(link);
+      } else {
+        setNotificationNavigationError(
+          "This older notification does not identify its investor or request. Open KYC Approvals or Support to select the record."
+        );
+      }
+    } catch (openError) {
+      console.error("Unable to resolve notification destination:", openError);
+      setNotificationNavigationError(openError.message || "Unable to open the related record.");
+    }
+  };
 
   const [sectionCounts, setSectionCounts] = useState({});
 
@@ -232,6 +342,7 @@ function AdminDashboard({ initialPage = "Dashboard" }) {
             setActivePage(page);
             if (page === "Dashboard") navigate(ROUTES.ADMIN_DASHBOARD);
             if (page === "Projects") navigate(ROUTES.ADMIN_PROJECTS);
+            if (page === "Units") navigate(ROUTES.ADMIN_UNITS);
             if (page === "Users") navigate(ROUTES.ADMIN_USERS);
             if (page === "Employees") navigate(ROUTES.ADMIN_EMPLOYEES);
             if (page === "Careers") navigate(ROUTES.ADMIN_CAREERS);
@@ -291,11 +402,17 @@ function AdminDashboard({ initialPage = "Dashboard" }) {
         ) : activePage === "Support" ? (
           <InvestorSupportRequests staffRole="admin" />
         ) : activePage === "Notifications" ? (
-          <StaffNotifications
-            {...staffNotifications}
-            onRetry={staffNotifications.retry}
-            onMarkAllRead={staffNotifications.markAllRead}
-          />
+          <>
+            {notificationNavigationError && (
+              <p className="staff-notifications__error" role="alert">{notificationNavigationError}</p>
+            )}
+            <StaffNotifications
+              {...staffNotifications}
+              onRetry={staffNotifications.retry}
+              onMarkAllRead={staffNotifications.markAllRead}
+              onOpen={openStaffNotification}
+            />
+          </>
         ) : activePage === "Projects" ? (
           <ProjectsPage
             mode="list"

@@ -67,6 +67,8 @@ export const createCareerPost = async (career) => {
     throw new Error(message);
   }
 
+  window.dispatchEvent(new Event("staff-notifications-updated"));
+  window.dispatchEvent(new Event("section-activity-updated"));
   return result;
 };
 
@@ -251,5 +253,7 @@ export const updateProject = async (
     throw new Error(result.message || "Failed to update project");
   }
 
+  window.dispatchEvent(new Event("staff-notifications-updated"));
+  window.dispatchEvent(new Event("section-activity-updated"));
   return result;
 };
