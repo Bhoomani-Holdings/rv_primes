@@ -268,7 +268,7 @@ export default function InvestorLayout() {
         />
         <Outlet />
       </div>
-      <PendingProjectPopup />
+      {kycApproved && <PendingProjectPopup />}
     </div>
   );
 }

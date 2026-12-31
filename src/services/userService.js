@@ -65,6 +65,21 @@ export const updateUserApprovalStatus = async (userId, approvalStatus) => {
   return result;
 };
 
+export const addMissingUserDetails = async (userId, payload) => {
+  const session = JSON.parse(sessionStorage.getItem("adminSession") || sessionStorage.getItem("employeeSession") || "null");
+  const response = await fetch(`${API_URL}/users/${userId}/missing-details`, {
+    method: "PATCH",
+    headers: {
+      "Content-Type": "application/json",
+      ...(session?.accessToken ? { Authorization: `Bearer ${session.accessToken}` } : {})
+    },
+    body: JSON.stringify(payload)
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.message || "Unable to save the details");
+  return result;
+};
+
 export const updateUserRegistrationDetails = async (email, nomineeInfo, bankInfo) => {
   const response = await fetch(`${API_URL}/users/registration-details`, {
     method: "PATCH",

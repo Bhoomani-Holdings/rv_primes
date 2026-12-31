@@ -1,12 +1,27 @@
 import { useCallback, useEffect, useState } from 'react';
 
-// Investment basket kept in localStorage so the investor can add properties from several projects.
+// Investment basket is stored separately for each investor on this browser.
 const STORAGE_KEY = 'rvp.investmentBasket';
 const CHANGE_EVENT = 'rvp-basket-change';
 
+const getStorageKey = () => {
+  let investor = null;
+  try {
+    investor = JSON.parse(window.sessionStorage.getItem('investorSession') || 'null');
+  } catch {
+    investor = null;
+  }
+
+  const identity = investor?.id ?? investor?.investorId ?? investor?.email;
+  const owner = identity == null || String(identity).trim() === ''
+    ? 'guest'
+    : encodeURIComponent(String(identity).trim().toLowerCase());
+  return `${STORAGE_KEY}.${owner}`;
+};
+
 const readBasket = () => {
   try {
-    const value = JSON.parse(window.localStorage.getItem(STORAGE_KEY) || '[]');
+    const value = JSON.parse(window.localStorage.getItem(getStorageKey()) || '[]');
     return Array.isArray(value) ? value : [];
   } catch {
     return [];
@@ -14,7 +29,7 @@ const readBasket = () => {
 };
 
 const writeBasket = (items) => {
-  window.localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+  window.localStorage.setItem(getStorageKey(), JSON.stringify(items));
   window.dispatchEvent(new Event(CHANGE_EVENT));
 };
 

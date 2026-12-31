@@ -2745,6 +2745,37 @@ app.patch("/api/users/:id/status", requireStaff("admin", "manager"), async (req,
   }
 });
 
+// Staff fill only the details a user left empty; saved values are never overwritten.
+app.patch("/api/users/:id/missing-details", requireStaff("admin", "manager", "employee"), async (req, res) => {
+  const fields = ["firstName", "lastName", "mobileNumber", "dateOfBirth", "gender", "relativeRelation",
+    "relativeName", "address", "address1", "city", "state", "country", "pincode"];
+  const nomineeFields = ["UserName", "UserNumber", "Relationship"];
+  const clean = (value) => (typeof value === "string" ? value.trim() : "");
+  const { details = {}, nomineeDetails = {} } = req.body || {};
+
+  try {
+    const data = await readDashboard();
+    const user = (data.users || []).find((item) => Number(item.id) === Number(req.params.id));
+    if (!user) return res.status(404).json({ message: "User not found" });
+
+    fields.forEach((field) => {
+      if (!user[field] && clean(details[field])) user[field] = clean(details[field]);
+    });
+    const nominee = { ...(user.nomineeDetails || {}) };
+    nomineeFields.forEach((field) => {
+      if (!nominee[field] && clean(nomineeDetails[field])) nominee[field] = clean(nomineeDetails[field]);
+    });
+    user.nomineeDetails = nominee;
+    user.fullName = `${user.firstName || ""} ${user.lastName || ""}`.trim() || user.fullName;
+
+    await saveDashboard(data);
+    return res.json(user);
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({ message: "Unable to save the details" });
+  }
+});
+
 app.patch("/api/users/registration-details", async (req, res) => {
   const { email, nomineeInfo, bankInfo } = req.body || {};
   if (typeof email !== "string" || !email.trim() || (!nomineeInfo && !bankInfo)) {

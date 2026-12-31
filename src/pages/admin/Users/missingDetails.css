@@ -1,0 +1,15 @@
+.mdd-backdrop { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 16px; background: rgba(10, 20, 40, 0.55); }
+.mdd-dialog { box-sizing: border-box; width: min(640px, 100%); max-height: 90vh; overflow-y: auto; padding: 20px; border-radius: 12px; background: #fff; color: #17233b; }
+.mdd-dialog h2 { margin: 0 0 14px; font-size: 1.2rem; overflow-wrap: anywhere; }
+.mdd-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.mdd-grid label { display: grid; gap: 6px; font-weight: 600; font-size: 0.9rem; }
+.mdd-grid input, .mdd-grid select { box-sizing: border-box; width: 100%; padding: 10px; border: 1px solid #c9d1df; border-radius: 8px; font: inherit; }
+.mdd-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
+.mdd-actions button, .mdd-link { padding: 10px 16px; border: 1px solid #155ac7; border-radius: 8px; background: #fff; color: #155ac7; font-weight: 600; cursor: pointer; }
+.mdd-actions .mdd-save { background: #155ac7; color: #fff; }
+.mdd-link { margin-bottom: 14px; }
+@media (max-width: 560px) {
+  .mdd-grid { grid-template-columns: 1fr; }
+  .mdd-actions { flex-direction: column-reverse; }
+  .mdd-link { width: 100%; }
+}

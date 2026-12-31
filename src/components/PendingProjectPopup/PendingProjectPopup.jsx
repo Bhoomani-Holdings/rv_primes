@@ -34,7 +34,7 @@ export default function PendingProjectPopup() {
     <div className="ppp-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) close(); }}>
       <section className="ppp-dialog" role="dialog" aria-modal="true" aria-labelledby="ppp-title">
         <button className="ppp-close" type="button" aria-label="Close" onClick={close}><FiX aria-hidden="true" /></button>
-        {image && <img className="ppp-image" src={image} alt={project.name || 'Project'} />}
+        {image && <img className="ppp-image" src={image} alt={project.name || 'Project'} onError={(event) => { event.currentTarget.style.display = 'none'; }} />}
         <div className="ppp-body">
           <p className="ppp-eyebrow">Added to your cart</p>
           <h2 id="ppp-title">You are looking to purchase this project</h2>
