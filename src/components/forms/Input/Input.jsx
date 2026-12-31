@@ -317,7 +317,7 @@ export const Input = ({
                         </div>
                     );
 
-                case "file":
+                case "file": {
                     const isPdf =
                         value?.type === "application/pdf" ||
                         previewUrl?.toLowerCase().includes(".pdf");
@@ -411,6 +411,7 @@ export const Input = ({
                             } */}
                         </>
                     );
+                }
 
                 default:
                     return null;

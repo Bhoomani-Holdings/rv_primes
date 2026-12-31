@@ -57,13 +57,13 @@ function AdminDashboard({ initialPage = "Dashboard" }) {
   const staffNotifications = useStaffNotifications(adminSession);
   const isAuthenticatedAdmin = adminSession?.userRole === "admin" && Boolean(adminSession.accessToken);
   const [adminAuthStatus, setAdminAuthStatus] = useState(() => isAuthenticatedAdmin ? "checking" : "unauthenticated");
-  const isProjectEditor = initialPage === "Add Project" || initialPage === "Edit Project";
-  const isKycInvestorDetails = initialPage === "KYC Investor Details";
-  const skipDashboardLoad = isProjectEditor || isKycInvestorDetails || initialPage === "Career Applicants" || initialPage === "Add User" || initialPage === "Add Employee" || initialPage === "Employee Details" || initialPage === "Support" || initialPage === "Notifications" || initialPage === "Configurations" || initialPage === "Home Configurations" || initialPage === "Bank Approvals" || initialPage === "Transactions";
+  const [activePage, setActivePage] = useState(initialPage);
+  const dashboardDataPages = ["Dashboard", "Site Statistics", "Units", "Pricing Management"];
+  const skipDashboardLoad = !dashboardDataPages.includes(activePage);
   const [dashboard, setDashboard] = useState(null);
   const [loading, setLoading] = useState(!skipDashboardLoad);
   const [error, setError] = useState("");
-  const [activePage, setActivePage] = useState(initialPage);
+  const [dashboardReloadKey, setDashboardReloadKey] = useState(0);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [pendingUserCount, setPendingUserCount] = useState(0);
 
@@ -159,12 +159,19 @@ function AdminDashboard({ initialPage = "Dashboard" }) {
 
     let cancelled = false;
     setLoading(true);
+    setError("");
     const loadDashboard = async () => {
       try {
         const data = await getDashboardData();
         if (!cancelled) setDashboard(data);
-      } catch (error) {
-        if (!cancelled) setError("Unable to load dashboard");
+      } catch (dashboardError) {
+        if (!cancelled) {
+          console.error("Unable to load dashboard:", dashboardError);
+          const detail = dashboardError instanceof Error && dashboardError.message
+            ? dashboardError.message
+            : "The server did not return dashboard data.";
+          setError(`Unable to load dashboard. ${detail}`);
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -174,7 +181,7 @@ function AdminDashboard({ initialPage = "Dashboard" }) {
     return () => {
       cancelled = true;
     };
-  }, [adminAuthStatus, initialPage, skipDashboardLoad]);
+  }, [adminAuthStatus, dashboardReloadKey, skipDashboardLoad]);
 
   const handleLogout = async () => {
     try {
@@ -197,20 +204,38 @@ function AdminDashboard({ initialPage = "Dashboard" }) {
   }
 
   if (error && !skipDashboardLoad) {
-    return <div className="error">{error}</div>;
+    return (
+      <div className="error" role="alert">
+        <p>{error}</p>
+        <button
+          type="button"
+          onClick={() => {
+            setError("");
+            setLoading(true);
+            setDashboardReloadKey((key) => key + 1);
+          }}
+        >
+          Retry
+        </button>
+      </div>
+    );
+  }
+
+  if (!skipDashboardLoad && !dashboard) {
+    return <div className="loading">Loading dashboard...</div>;
   }
 
   const handleProjectCreated = ({ project, totalProjects, totalUnits }) => {
-    setDashboard((current) => ({
-      ...(current || {}),
+    setDashboard((current) => current && ({
+      ...current,
       projects: [...(current?.projects || []), project],
       stats: { ...(current?.stats || {}), totalProjects, totalUnits }
     }));
   };
 
   const handleProjectUpdated = ({ project, stats }) => {
-    setDashboard((current) => ({
-      ...(current || {}),
+    setDashboard((current) => current && ({
+      ...current,
       projects: (current?.projects || []).map((item) => item.id === project.id ? project : item),
       stats: { ...(current?.stats || {}), ...stats }
     }));

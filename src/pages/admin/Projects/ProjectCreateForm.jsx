@@ -192,6 +192,12 @@ function ProjectCreateForm({
   restoreExistingVideo,
   setUnavailablePhotoIndexes,
   mediaError,
+  defaultVideoFile,
+  setDefaultVideoFile,
+  deleteDefaultVideo,
+  setDeleteDefaultVideo,
+  defaultVideoError,
+  selectDefaultVideo,
   projectDocument,
   setProjectDocument,
   setDeleteProjectDocument,
@@ -655,6 +661,44 @@ function ProjectCreateForm({
             </ProjectCard>
 
             <ProjectCard number="5" title="Media Gallery & Geographical Location" subtitle="Photos, videos & map verification">
+              <div className="project-create-default-video">
+                <label>Default Project Video (single video shown on sector cards)
+                  <input
+                    type="file"
+                    accept=".mp4,.webm,.mov"
+                    onChange={selectDefaultVideo}
+                    aria-label="Browse for the default project video"
+                  />
+                </label>
+                <p className="project-create-note">Choose one video for sector cards. Other project videos remain available in project media.</p>
+                {defaultVideoFile && (
+                  <p className="project-create-gallery-file-name">
+                    Selected: {defaultVideoFile.name}
+                    <button type="button" onClick={() => setDefaultVideoFile(null)}>Clear selection</button>
+                  </p>
+                )}
+                {form.defaultVideo && !defaultVideoFile && !deleteDefaultVideo && (
+                  <div className="project-create-default-video-current">
+                    <video
+                      src={apiAssetUrl(form.defaultVideo)}
+                      controls
+                      preload="metadata"
+                      aria-label="Current default project video"
+                    />
+                    <p className="project-create-gallery-file-name">
+                      {form.defaultVideoName || "Current default video"}
+                      <button type="button" onClick={() => setDeleteDefaultVideo(true)}>Remove video</button>
+                    </p>
+                  </div>
+                )}
+                {deleteDefaultVideo && (
+                  <p className="project-create-gallery-file-name" role="status">
+                    The default video will be removed when you save.
+                    <button type="button" onClick={() => setDeleteDefaultVideo(false)}>Undo</button>
+                  </p>
+                )}
+                {defaultVideoError && <p className="project-form-error" role="alert">{defaultVideoError}</p>}
+              </div>
               <div className="project-create-subheading">
                 <h3>Project Media (First item = Cover)</h3>
                 <button type="button" onClick={() => addListItem("mediaGallery", { title: "", type: "Image", url: "" })}>+ Add Media</button>

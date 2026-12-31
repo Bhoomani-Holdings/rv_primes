@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ROUTES } from '../../../routes/routesPath';
 import { getProjects } from '../../../services/dashboardService';
 import { getHomeMedia } from '../../../services/homeMediaService';
+import { formatExpectedROI } from '../../../utils/formatExpectedROI';
 import { buildCartItemFromProject, setPendingProject, setPopupProject } from '../../../utils/pendingInvestProject';
 import { useInvestmentBasket } from '../../../hooks/useInvestmentBasket';
 import { apiAssetUrl } from '../../../config/api';
@@ -148,6 +149,22 @@ const configuredMediaUrl = (media) => {
   const url = typeof media === 'string' ? media : media?.url;
   return url ? apiAssetUrl(url) : '';
 };
+
+function ProjectPhoto({ image, alt }) {
+  const src = apiAssetUrl(image);
+  const [failedSrc, setFailedSrc] = useState('');
+  if (!src || failedSrc === src) return null;
+
+  return (
+    <img
+      className="project-img-photo"
+      src={src}
+      alt={alt}
+      loading="lazy"
+      onError={() => setFailedSrc(src)}
+    />
+  );
+}
 
 export default function Home() {
   const navigate = useNavigate();
@@ -504,11 +521,12 @@ export default function Home() {
             {[...projects].sort((first, second) => Number(second.id) - Number(first.id)).map((project) => {
               const category = project.category || 'Project';
               const image = project.photos?.[0];
+              const projectPath = `${ROUTES.PROJECTS}/${project.id ?? project._id}`;
               return (
                 <article className="project-card" key={project.id}>
                   <div className={`project-img ${projectCategoryClasses[category] || 'proj-real-estate'}`}>
                     {image ? (
-                      <img className="project-img-photo" src={apiAssetUrl(image)} alt={project.name || 'Project'} loading="lazy" />
+                      <ProjectPhoto image={image} alt={project.name || 'Project'} />
                     ) : (
                       <ProjectArtwork category={category} />
                     )}
@@ -520,7 +538,7 @@ export default function Home() {
                     <div className="project-returns">
                       <div>
                         <div className="ret-label">Expected ROI</div>
-                        <div className="ret-value">{project.expectedROI == null ? '-' : `${project.expectedROI}%`}</div>
+                        <div className="ret-value">{project.expectedROI == null ? '-' : `${formatExpectedROI(project.expectedROI)}%`}</div>
                       </div>
                       <div>
                         <div className="ret-label">Tenure</div>
@@ -546,6 +564,13 @@ export default function Home() {
                       Invest Now
                     </button>
                   </div>
+                  <Link
+                    className="project-card-details-link"
+                    to={projectPath}
+                    aria-label={`View details for ${project.name || 'this project'}`}
+                  >
+                    <span className="project-card-link-label">Click to view more details</span>
+                  </Link>
                 </article>
               );
             })}

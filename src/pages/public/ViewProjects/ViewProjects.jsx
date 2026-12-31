@@ -4,6 +4,7 @@ import Header from '../../../components/header/Header';
 import Footer from '../../../components/footer/Footer';
 import { getProjects } from '../../../services/dashboardService';
 import { apiAssetUrl } from '../../../config/api';
+import { formatExpectedROI } from '../../../utils/formatExpectedROI';
 import realEstateImg from '../../../assets/ecosystem/real-estate.jpg';
 import farmlandImg from '../../../assets/ecosystem/farmland.jpg';
 import solarEnergyImg from '../../../assets/ecosystem/solar-energy.jpg';
@@ -116,7 +117,7 @@ export default function ViewProjects({ initialCategory = 'All', pageTitle }) {
                     <h2>{project.name || 'Untitled project'}</h2>
                     <p className="pl-card-location">📍 {project.city || project.location || 'Location not provided'}</p>
                     <dl>
-                      <div><dt>Expected ROI</dt><dd>{project.expectedROI == null ? '—' : `${project.expectedROI}%`}</dd></div>
+                      <div><dt>Expected ROI</dt><dd>{project.expectedROI == null ? '—' : `${formatExpectedROI(project.expectedROI)}%`}</dd></div>
                       <div><dt>Tenure</dt><dd>{project.tenure == null ? '—' : `${project.tenure} ${Number(project.tenure) === 1 ? 'Year' : 'Yrs'}`}</dd></div>
                       <div><dt>Units</dt><dd>{project.totalUnits ?? '—'}</dd></div>
                     </dl>
