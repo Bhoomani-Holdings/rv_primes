@@ -1,7 +1,5 @@
-// Section activity: per-element badge counts for the admin and investor sidebars.
-// A tracker middleware records an entry when a relevant request succeeds. Each entry is
-// tied to one element (section) and is marked read when the element is opened.
-// The Users and Notifications elements are handled separately and are not part of this.
+// Section activity feeds both per-element badges and individual admin notifications.
+// Users are tracked separately.
 
 const escapeRegex = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -12,12 +10,30 @@ module.exports = function createSectionActivity({ mongoose, readDashboard }) {
     section: { type: String, required: true, trim: true, maxlength: 80 },
     title: { type: String, required: true, trim: true, maxlength: 160 },
     message: { type: String, required: true, trim: true, maxlength: 500 },
+    link: { type: String, default: "", maxlength: 300 },
     readAt: { type: Date, default: null }
   }, { collection: "sectionactivities", timestamps: true, versionKey: false });
   schema.index({ recipientType: 1, recipientKey: 1, section: 1, readAt: 1 });
   const SectionActivity = mongoose.models.SectionActivity || mongoose.model("SectionActivity", schema);
 
-  const forAdmin = (section, title, message) => ({ recipientType: "admin", recipientKey: "admin", section, title, message });
+  const adminSectionLinks = {
+    Projects: "/admin/projects",
+    Units: "/admin/units",
+    "Pricing Management": "/admin/pricing-management",
+    Careers: "/admin/careers",
+    "KYC Approvals": "/admin/kyc-approvals",
+    "Bank Approvals": "/admin/bank-approvals",
+    Transactions: "/admin/transactions",
+    Support: "/admin/support",
+    Employees: "/admin/employees",
+    Settings: "/admin/settings",
+    Configurations: "/admin/configurations",
+    "Home Configurations": "/admin/home-configurations",
+    "Site Statistics": "/admin/site-statistics"
+  };
+  const forAdmin = (section, title, message, link = adminSectionLinks[section] || "/admin") => ({
+    recipientType: "admin", recipientKey: "admin", section, title, message, link
+  });
   const forInvestor = (userId, section, title, message) => ({
     recipientType: "investor", recipientKey: String(userId), section, title, message
   });
@@ -204,6 +220,20 @@ module.exports = function createSectionActivity({ mongoose, readDashboard }) {
       method: "POST", path: /^\/api\/investor\/sell-requests$/,
       map: (req, body) => [forAdmin("Transactions", "Sell request received",
         `${body?.request?.projectName || "A project"}: ${body?.request?.units || ""} unit(s) offered for sale.`)]
+    },
+    {
+      method: "POST", path: /^\/api\/investor\/support$/,
+      map: (req, body) => {
+        const ticket = body?.ticket;
+        if (!ticket?._id) return [];
+        const investorName = req.investor?.user?.fullName || "An investor";
+        return [forAdmin(
+          "Support",
+          "New support request",
+          `${investorName} submitted a support request: ${ticket.subject || "Support request"}.`,
+          `/admin/support?requestId=${encodeURIComponent(String(ticket._id))}`
+        )];
+      }
     },
     {
       method: "POST", path: /^\/api\/investor\/profile-picture$/,

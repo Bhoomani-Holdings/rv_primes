@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Navigate } from "react-router-dom";
 import { FiClock, FiMail, FiRefreshCw, FiSend } from "react-icons/fi";
 import { ROUTES } from "../../../routes/routesPath";
@@ -23,6 +24,8 @@ const formatDate = (value) => {
 };
 
 export default function InvestorSupportRequests({ staffRole }) {
+  const [searchParams] = useSearchParams();
+  const requestedId = searchParams.get("requestId");
   const isAdmin = staffRole === "admin";
   const sessionKey = isAdmin ? "adminSession" : "employeeSession";
   const [session, setSession] = useState(() => readStoredSession(sessionKey));
@@ -34,6 +37,20 @@ export default function InvestorSupportRequests({ staffRole }) {
   const [replyFiles, setReplyFiles] = useState({});
   const [busyTicket, setBusyTicket] = useState("");
   const [openTicketId, setOpenTicketId] = useState("");
+
+  useEffect(() => {
+    if (!requestedId || !Array.isArray(requests)) return;
+    const requestedTicket = requests.find((request) => String(request.id) === requestedId);
+    if (requestedTicket) setOpenTicketId(requestedId);
+  }, [requestedId, requests]);
+
+  useEffect(() => {
+    if (!requestedId || openTicketId !== requestedId) return;
+    document.getElementById(`support-request-${requestedId}`)?.scrollIntoView({
+      behavior: "smooth",
+      block: "start"
+    });
+  }, [openTicketId, requestedId]);
 
   useEffect(() => {
     if (!session?.accessToken) return undefined;

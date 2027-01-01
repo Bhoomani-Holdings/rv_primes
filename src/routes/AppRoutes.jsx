@@ -244,6 +244,11 @@ function AppRoutes() {
         />
 
         <Route
+          path="units"
+          element={<AdminDashboard initialPage="Units" />}
+        />
+
+        <Route
           path="projects/new"
           element={<AdminDashboard initialPage="Add Project" />}
         />
@@ -266,6 +271,21 @@ function AppRoutes() {
         <Route
           path="users/:userId"
           element={<AdminDashboard initialPage="User Details" />}
+        />
+
+        <Route
+          path="bank-approvals"
+          element={<AdminDashboard initialPage="Bank Approvals" />}
+        />
+
+        <Route
+          path="site-statistics"
+          element={<AdminDashboard initialPage="Site Statistics" />}
+        />
+
+        <Route
+          path="pricing-management"
+          element={<AdminDashboard initialPage="Pricing Management" />}
         />
 
         <Route

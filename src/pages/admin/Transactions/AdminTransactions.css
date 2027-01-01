@@ -1,4 +1,12 @@
 .admin-transactions { padding: 24px; min-width: 0; }
 .admin-transactions__scroll { overflow-x: auto; background: #fff; border: 1px solid #e1e5eb; border-radius: 12px; }
 .admin-transactions th, .admin-transactions td { padding: 14px 16px; text-align: left; border-bottom: 1px solid #e1e5eb; white-space: nowrap; }
+.admin-transactions__row--new td { background: #e8f7ed; border-bottom-color: #c7e7d0; color: #185c32; }
+.admin-transactions__row--old td { background: #fff4d9; border-bottom-color: #f0ddb1; color: #76520c; }
+.admin-transactions__row--selected td { background: #2369e9; border-bottom-color: #1d5ed1; color: #fff; }
+.admin-transactions__row--new .payment-success { background: #d1fae5; color: #166534; }
+.admin-transactions__row--old .payment-success { background: #ffebb8; color: #805600; }
+.admin-transactions__row--selected .payment-success,
+.admin-transactions__row--selected .payment-pending { background: #fff; color: #155ac7; }
+.admin-transactions tbody tr { cursor: pointer; }
 @media (max-width: 700px) { .admin-transactions { padding: 14px; } }

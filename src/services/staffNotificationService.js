@@ -21,5 +21,8 @@ const request = async (path, accessToken, options = {}) => {
 export const getStaffNotifications = (accessToken) =>
   request("/staff/notifications", accessToken);
 
+export const markStaffNotificationRead = (accessToken, id) =>
+  request(`/staff/notifications/${encodeURIComponent(id)}/read`, accessToken, { method: "PATCH" });
+
 export const markStaffNotificationsRead = (accessToken) =>
   request("/staff/notifications/read-all", accessToken, { method: "PATCH" });

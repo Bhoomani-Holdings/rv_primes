@@ -60,19 +60,28 @@ export default function InvestorLayout() {
   }
 
   useEffect(() => {
+    let active = true;
     const refreshNotificationCount = () => {
+      if (!investor?.accessToken) return;
       getInvestorNotifications()
-        .then((result) => setNotificationCount(Number(result.unreadCount) || 0))
+        .then((result) => {
+          if (active) setNotificationCount(Number(result.unreadCount) || 0);
+        })
         .catch((error) => console.error("Unable to load investor notification count:", error));
     };
     const expireSession = () => navigate(ROUTES.LOGIN, { replace: true });
 
-    if (investor?.accessToken) refreshNotificationCount();
+    refreshNotificationCount();
+    const interval = window.setInterval(refreshNotificationCount, 15000);
     window.addEventListener('investor-notifications-updated', refreshNotificationCount);
     window.addEventListener('investor-session-expired', expireSession);
+    document.addEventListener("visibilitychange", refreshNotificationCount);
     return () => {
+      active = false;
+      window.clearInterval(interval);
       window.removeEventListener('investor-notifications-updated', refreshNotificationCount);
       window.removeEventListener('investor-session-expired', expireSession);
+      document.removeEventListener("visibilitychange", refreshNotificationCount);
     };
   }, [investor?.accessToken, pathname, navigate]);
 

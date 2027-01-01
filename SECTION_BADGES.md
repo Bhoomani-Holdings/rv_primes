@@ -1,7 +1,8 @@
 # Sidebar badges for the remaining elements
 
-Each sidebar element shows a red count of new activity. Opening the element clears its count.
-The Users and Notifications elements keep their existing behaviour.
+Each sidebar element shows a red count of new activity. Opening an element clears its section count.
+Admin activity also appears as individual items in Notifications; opening an item clears only that item.
+The Users element keeps its existing behaviour.
 
 ## Admin elements
 | Element | New activity that adds to the count |
@@ -19,6 +20,7 @@ The Users and Notifications elements keep their existing behaviour.
 | Configurations | WhatsApp configuration saved |
 | Home Configurations | Homepage media updated or removed |
 | Site Statistics | Statistics or automation changed |
+| Support | Investor support request submitted |
 
 ## Investor elements
 | Element | New activity that adds to the count |
@@ -36,8 +38,9 @@ The Users and Notifications elements keep their existing behaviour.
 - backend/sectionActivity.js: stores entries, maps requests to elements, and provides the count and mark-read routes.
 - backend/server.js: registers the tracker and the routes (four lines added).
 - src/services/sectionActivityService.js: API calls.
-- src/components/Sidebar/Sidebar.jsx: shows the counts (generic, Users and Notifications unchanged).
+- src/components/Sidebar/Sidebar.jsx: shows the counts (Users keeps its existing behavior).
 - src/pages/admin/AdminDashboard/admindashboard.jsx and src/layouts/InvestorLayout.jsx: load the counts, clear the count when an element is opened.
+- Admin section activity is also included in the Notifications feed and can be marked read individually.
 
 ## Notes for running locally
 - The backend's CORS_ORIGINS must include the frontend address (for example http://localhost:5173). Otherwise the browser blocks requests.

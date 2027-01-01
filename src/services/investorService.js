@@ -36,6 +36,8 @@ export const getInvestorTransactions = () => request("/investor/transactions");
 export const getInvestorWithdrawals = () => request("/investor/withdrawals");
 export const getInvestorDocuments = () => request("/investor/documents");
 export const getInvestorNotifications = () => request("/investor/notifications");
+export const markInvestorNotificationRead = (id) =>
+  request(`/investor/notifications/${encodeURIComponent(id)}/read`, { method: "PATCH" });
 export const markInvestorNotificationsRead = () => request("/investor/notifications/read-all", {
   method: "PATCH"
 });

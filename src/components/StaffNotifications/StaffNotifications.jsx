@@ -9,13 +9,18 @@ const formatDate = (value) => {
     : "";
 };
 
+const canOpenRelatedRecord = (title) =>
+  ["New project added", "New Investor submitted basic details", "Investor completed KYC details", "Investor requested a call"]
+    .includes(title);
+
 export default function StaffNotifications({
   notifications = [],
   unreadCount = 0,
   error = "",
   loading = false,
   onRetry,
-  onMarkAllRead
+  onMarkAllRead,
+  onOpen
 }) {
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState("");
@@ -70,12 +75,27 @@ export default function StaffNotifications({
       ) : (
         <div className="staff-notifications__list">
           {notifications.map((notification) => (
-            <article className={`staff-notifications__item${notification.readAt ? "" : " is-unread"}`} key={notification._id}>
+            <article
+              className={`staff-notifications__item is-clickable${notification.readAt ? "" : " is-unread"}`}
+              key={notification._id}
+              role="button"
+              tabIndex={0}
+              onClick={() => onOpen?.(notification)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" || event.key === " ") {
+                  event.preventDefault();
+                  onOpen?.(notification);
+                }
+              }}
+            >
               <span className="staff-notifications__icon"><FiBell aria-hidden="true" /></span>
               <div>
                 <h2>{notification.title}</h2>
                 <p>{notification.message}</p>
                 <time dateTime={notification.createdAt}>{formatDate(notification.createdAt)}</time>
+                {(notification.link || canOpenRelatedRecord(notification.title)) && (
+                  <span className="staff-notifications__open">Open details →</span>
+                )}
               </div>
               {!notification.readAt && <b>New</b>}
             </article>

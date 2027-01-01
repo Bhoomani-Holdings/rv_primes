@@ -36,10 +36,12 @@ export default function useStaffNotifications(session) {
     const initialRefresh = window.setTimeout(refresh, 0);
     const interval = window.setInterval(refresh, 20000);
     window.addEventListener("staff-notifications-updated", refresh);
+    window.addEventListener("section-activity-updated", refresh);
     return () => {
       window.clearTimeout(initialRefresh);
       window.clearInterval(interval);
       window.removeEventListener("staff-notifications-updated", refresh);
+      window.removeEventListener("section-activity-updated", refresh);
     };
   }, [refresh]);
 
@@ -48,6 +50,7 @@ export default function useStaffNotifications(session) {
     await markStaffNotificationsRead(accessToken);
     await refresh();
     window.dispatchEvent(new Event("staff-notifications-updated"));
+    window.dispatchEvent(new Event("section-activity-updated"));
   };
 
   return {
