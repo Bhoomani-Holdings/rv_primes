@@ -5,6 +5,7 @@ import ProjectOverview from "../../../components/ProjectOverview/ProjectOverview
 import { createProject, getProjects, updateProject } from "../../../services/dashboardService";
 import { apiAssetUrl } from "../../../config/api";
 import { ROUTES } from "../../../routes/routesPath";
+import { formatExpectedROI } from "../../../utils/formatExpectedROI";
 import {
   AREA_UNITS,
   SQ_METERS_PER_UNIT,
@@ -202,7 +203,7 @@ const buildConfiguredProject = (form, setup, requestedAction) => {
     availableUnits: totalUnits - numericValue(form.soldUnits),
     initialValue: baseValue,
     currentValue,
-    expectedROI: annualYield,
+    expectedROI: Number(annualYield.toFixed(2)),
     tenure: tenureYears,
     pricePerUnit: unitPrice,
     totalLandArea: landArea,
@@ -238,6 +239,9 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
   const [unavailablePhotoIndexes, setUnavailablePhotoIndexes] = useState(new Set());
   const [videos, setVideos] = useState([]);
   const [videoRemovals, setVideoRemovals] = useState(new Set());
+  const [defaultVideoFile, setDefaultVideoFile] = useState(null);
+  const [deleteDefaultVideo, setDeleteDefaultVideo] = useState(false);
+  const [defaultVideoError, setDefaultVideoError] = useState("");
   const [projectDocument, setProjectDocument] = useState(null);
   const [deleteProjectDocument, setDeleteProjectDocument] = useState(false);
   const [mediaError, setMediaError] = useState("");
@@ -247,11 +251,14 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
   useEffect(() => {
     if (mode === "create") {
       setProjectsLoading(false);
+      setProjectsError("");
       return undefined;
     }
 
     let cancelled = false;
 
+    setProjectsLoading(true);
+    setProjectsError("");
     getProjects()
       .then((data) => {
         if (!cancelled) setProjects(data);
@@ -270,14 +277,15 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
 
   useEffect(() => {
     if (mode === "create") {
-      previewUrls.current.forEach((url) => URL.revokeObjectURL(url));
-      previewUrls.current.clear();
       setForm(emptyForm);
       setProjectSetup(createEmptyProjectSetup());
       setPhotos([]);
       setGalleryMediaFiles({});
       setVaultDocumentFiles({});
       setVideos([]);
+      setDefaultVideoFile(null);
+      setDeleteDefaultVideo(false);
+      setDefaultVideoError("");
       setPhotoReplacements({});
       setPhotoRemovals(new Set());
       setVideoRemovals(new Set());
@@ -288,15 +296,13 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
       setDocumentError("");
       return;
     }
-    if (mode !== "edit" || projectsLoading) return;
+    if (mode !== "edit" || projectsLoading || projectId == null || projectId === "") return;
     const project = projects.find((item) => String(item.id) === String(projectId));
     if (!project) {
       setProjectsError("Project not found");
       return;
     }
 
-    previewUrls.current.forEach((url) => URL.revokeObjectURL(url));
-    previewUrls.current.clear();
     setForm({
       ...emptyForm,
       ...project,
@@ -304,7 +310,7 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
       soldUnits: String(project.soldUnits ?? "0"),
       initialValue: String(project.initialValue ?? ""),
       currentValue: String(project.currentValue ?? ""),
-      expectedROI: project.expectedROI == null ? "" : String(project.expectedROI),
+      expectedROI: project.expectedROI == null ? "" : formatExpectedROI(project.expectedROI),
       tenure: project.tenure == null ? "" : String(project.tenure),
       totalLandArea: String(project.totalLandArea ?? ""),
       latitude: project.latitude == null ? "" : String(project.latitude),
@@ -316,6 +322,9 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
     setGalleryMediaFiles({});
     setVaultDocumentFiles({});
     setVideos([]);
+    setDefaultVideoFile(null);
+    setDeleteDefaultVideo(false);
+    setDefaultVideoError("");
     setPhotoReplacements({});
     setPhotoRemovals(new Set());
     setVideoRemovals(new Set());
@@ -339,6 +348,12 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
     setForm((current) => ({ ...current, [event.target.name]: event.target.value }));
   };
 
+  const updateExpectedROI = (event) => {
+    const { value } = event.target;
+    if (value !== "" && !/^\d+(?:\.\d{0,2})?$/.test(value)) return;
+    setForm((current) => ({ ...current, expectedROI: value }));
+  };
+
   const totalUnits = Number(form.totalUnits);
   const soldUnits = Number(form.soldUnits);
   const initialValue = Number(form.initialValue);
@@ -346,10 +361,7 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
   const expectedROI = form.expectedROI === "" ? null : Number(form.expectedROI);
   const tenure = form.tenure === "" ? null : Number(form.tenure);
   const totalLandArea = Number(form.totalLandArea);
-  const storedPricePerUnit = Number(form.pricePerUnit);
-  const pricePerUnit = storedPricePerUnit > 0
-    ? storedPricePerUnit
-    : totalUnits > 0 && currentValue >= 0 ? currentValue / totalUnits : null;
+  const pricePerUnit = totalUnits > 0 && currentValue >= 0 ? currentValue / totalUnits : null;
   const unitsPerArea = totalLandArea > 0 && totalUnits > 0 ? totalUnits / totalLandArea : null;
   const areaPerUnit = getAreaPerUnit(totalLandArea, totalUnits);
 
@@ -449,6 +461,26 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
       ))
     }));
     setMediaError("");
+  };
+
+  const selectDefaultVideo = (event) => {
+    const file = event.target.files?.[0] || null;
+    event.target.value = "";
+    if (!file) return;
+
+    const extension = file.name.split(".").pop()?.toLowerCase();
+    if (!["mp4", "webm", "mov"].includes(extension)) {
+      setDefaultVideoError("Unsupported video format. Use MP4, WEBM, or MOV.");
+      return;
+    }
+    if (file.size > 50 * 1024 * 1024) {
+      setDefaultVideoError("Video size must be less than 50 MB.");
+      return;
+    }
+
+    setDefaultVideoFile(file);
+    setDeleteDefaultVideo(false);
+    setDefaultVideoError("");
   };
 
   const clearGalleryMedia = (index) => {
@@ -592,6 +624,10 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
 
   const handleSubmit = async (event) => {
     event.preventDefault();
+    if (defaultVideoError) {
+      setError(defaultVideoError);
+      return;
+    }
     setSaving(true);
     setError("");
 
@@ -657,7 +693,9 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
           [...videoRemovals],
           galleryPhotos,
           galleryVideos,
-          vaultDocuments
+          vaultDocuments,
+          defaultVideoFile,
+          deleteDefaultVideo
         );
         onProjectUpdated(result);
       } else {
@@ -666,6 +704,7 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
           photos: photos.map(({ file }) => file),
           videos: videos.map(({ file }) => file),
           projectDocument,
+          defaultVideo: defaultVideoFile,
           galleryPhotos,
           galleryVideos,
           vaultDocuments
@@ -674,22 +713,25 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
         setProjects((current) => [...current, result.project]);
       }
       setForm(emptyForm);
-      setProjectSetup(createEmptyProjectSetup());
-      setGalleryMediaFiles({});
-      setVaultDocumentFiles({});
       [...photos, ...videos].forEach(({ previewUrl }) => {
         URL.revokeObjectURL(previewUrl);
         previewUrls.current.delete(previewUrl);
       });
       setPhotos([]);
       setVideos([]);
+      setDefaultVideoFile(null);
+      setDeleteDefaultVideo(false);
       setProjectDocument(null);
       setDeleteProjectDocument(false);
       setPhotoReplacements({});
       setPhotoRemovals(new Set());
       setVideoRemovals(new Set());
+      setGalleryMediaFiles({});
+      setVaultDocumentFiles({});
       setMediaError("");
+      setDefaultVideoError("");
       setDocumentError("");
+      setProjectsError("");
       navigate(basePath);
     } catch (submitError) {
       setError(submitError.message || "Unable to save project");
@@ -756,6 +798,12 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
               restoreExistingVideo={restoreExistingVideo}
               setUnavailablePhotoIndexes={setUnavailablePhotoIndexes}
               mediaError={mediaError}
+              defaultVideoFile={defaultVideoFile}
+              setDefaultVideoFile={setDefaultVideoFile}
+              deleteDefaultVideo={deleteDefaultVideo}
+              setDeleteDefaultVideo={setDeleteDefaultVideo}
+              defaultVideoError={defaultVideoError}
+              selectDefaultVideo={selectDefaultVideo}
               projectDocument={projectDocument}
               setProjectDocument={setProjectDocument}
               setDeleteProjectDocument={setDeleteProjectDocument}
@@ -842,46 +890,13 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
               {mode === "edit" && (
                 <fieldset className="project-media-section project-edit-media">
                   <legend>Project Photos &amp; Videos</legend>
-                  <label>
-                    Add photos
-                    <input
-                      type="file"
-                      accept=".jpg,.jpeg,.png,.webp"
-                      multiple
-                      onChange={(event) => addMedia(event, "photo")}
-                    />
-                  </label>
-                  {photos.length > 0 && (
-                    <>
-                      <strong>New photos to add</strong>
-                      <div className="project-media-grid">
-                        {photos.map(({ file, key, previewUrl }) => (
-                          <figure className="project-media-item" key={key}>
-                            <img src={previewUrl} alt={`Preview of ${file.name}`} />
-                            <figcaption>{file.name}</figcaption>
-                            <button
-                              type="button"
-                              className="project-media-remove"
-                              aria-label={`Remove ${file.name}`}
-                              onClick={() => removeMedia("photo", key)}
-                            >
-                              Remove
-                            </button>
-                          </figure>
-                        ))}
-                      </div>
-                    </>
-                  )}
                   {form.photos?.length > 0 ? (
                     <div className="project-media-grid">
                       {form.photos.map((url, index) => {
                         const replacement = photoReplacements[index];
-                        const isRemoved = photoRemovals.has(index);
                         return (
                           <figure className="project-media-item" key={`${url}-${index}`}>
-                            {isRemoved ? (
-                              <div className="project-edit-photo-unavailable">Marked for removal</div>
-                            ) : replacement ? (
+                            {replacement ? (
                               <img src={replacement.previewUrl} alt={`Replacement project photo ${index + 1}`} />
                             ) : unavailablePhotoIndexes.has(index) ? (
                               <div className="project-edit-photo-unavailable" aria-label="No image available" />
@@ -893,52 +908,30 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
                               />
                             )}
                             <figcaption>
-                              {isRemoved
-                                ? url.split("/").pop()
-                                : replacement
+                              {replacement
                                 ? replacement.file.name
                                 : unavailablePhotoIndexes.has(index)
                                   ? "No image available"
                                   : url.split("/").pop()}
                             </figcaption>
-                            {isRemoved ? (
+                            <label className="project-edit-photo-change">
+                              {replacement
+                                ? "Choose a different image"
+                                : unavailablePhotoIndexes.has(index) ? "Upload image" : "Change image"}
+                              <input
+                                type="file"
+                                accept=".jpg,.jpeg,.png,.webp"
+                                onChange={(event) => handlePhotoReplacement(index, event)}
+                              />
+                            </label>
+                            {replacement && (
                               <button
                                 type="button"
-                                className="project-media-restore"
-                                onClick={() => restoreExistingPhoto(index)}
+                                className="project-media-remove"
+                                onClick={() => clearPhotoReplacement(index)}
                               >
-                                Undo remove
+                                Keep current image
                               </button>
-                            ) : (
-                              <>
-                                <label className="project-edit-photo-change">
-                                  {replacement
-                                    ? "Choose a different image"
-                                    : unavailablePhotoIndexes.has(index) ? "Upload image" : "Change image"}
-                                  <input
-                                    type="file"
-                                    accept=".jpg,.jpeg,.png,.webp"
-                                    onChange={(event) => handlePhotoReplacement(index, event)}
-                                  />
-                                </label>
-                                {replacement && (
-                                  <button
-                                    type="button"
-                                    className="project-media-restore"
-                                    onClick={() => clearPhotoReplacement(index)}
-                                  >
-                                    Keep current image
-                                  </button>
-                                )}
-                                <button
-                                  type="button"
-                                  className="project-media-remove"
-                                  aria-label={`Remove project photo ${index + 1}`}
-                                  onClick={() => removeExistingPhoto(index)}
-                                >
-                                  Remove photo
-                                </button>
-                              </>
                             )}
                           </figure>
                         );
@@ -948,47 +941,14 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
                     <p className="project-edit-media-empty">No project photos are available.</p>
                   )}
                   {form.videos?.length > 0 && (
-                    <>
+                    <div className="project-edit-media-videos">
                       <strong>Current videos</strong>
-                      <div className="project-media-grid project-edit-media-videos">
-                        {form.videos.map((url, index) => {
-                          const isRemoved = videoRemovals.has(index);
-                          return (
-                            <figure className="project-media-item" key={`${url}-${index}`}>
-                              {isRemoved ? (
-                                <div className="project-edit-photo-unavailable">Marked for removal</div>
-                              ) : (
-                                <video
-                                  src={apiAssetUrl(url)}
-                                  controls
-                                  preload="metadata"
-                                  aria-label={`Current project video ${index + 1}`}
-                                />
-                              )}
-                              <figcaption>{url.split("/").pop()}</figcaption>
-                              {isRemoved ? (
-                                <button
-                                  type="button"
-                                  className="project-media-restore"
-                                  onClick={() => restoreExistingVideo(index)}
-                                >
-                                  Undo remove
-                                </button>
-                              ) : (
-                                <button
-                                  type="button"
-                                  className="project-media-remove"
-                                  aria-label={`Remove project video ${index + 1}`}
-                                  onClick={() => removeExistingVideo(index)}
-                                >
-                                  Remove video
-                                </button>
-                              )}
-                            </figure>
-                          );
-                        })}
-                      </div>
-                    </>
+                      {form.videos.map((url) => (
+                        <a key={url} href={apiAssetUrl(url)} target="_blank" rel="noreferrer">
+                          {url.split("/").pop()}
+                        </a>
+                      ))}
+                    </div>
                   )}
                   <label>
                     Upload videos
@@ -1117,11 +1077,11 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
                   Expected ROI (%)
                   <input
                     name="expectedROI"
-                    type="number"
-                    min="0"
-                    step="0.01"
+                    type="text"
+                    inputMode="decimal"
+                    pattern="\d+(\.\d{0,2})?"
                     value={form.expectedROI}
-                    onChange={updateField}
+                    onChange={updateExpectedROI}
                   />
                 </label>
                 <label>
@@ -1264,7 +1224,7 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
                       {pricePerUnit !== null ? (
                         <>
                           <li>
-                            Listed price per unit = {formatINR(pricePerUnit)}
+                            Price per unit = {formatINR(currentValue)} &divide; {formatNumber(totalUnits, 0)} = {formatINR(pricePerUnit)}
                           </li>
                           <li>
                             Investment = {formatNumber(buyUnits, 4)} &times; {formatINR(pricePerUnit)} = {formatINR(buyResult.cost)}
@@ -1502,8 +1462,8 @@ function ProjectsPage({ mode = "list", onProjectCreated = () => {}, onProjectUpd
             </form>
             </>
           )}
-          </section>
-          ))}
+        </section>
+      ))}
     </section>
   );
 }

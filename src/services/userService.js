@@ -13,7 +13,7 @@ export const checkUserEmail = async (email) => {
   return result.available;
 };
 
-export const createUser = async (basicInfo, addressInfo, credentials, otpVerificationToken) => {
+export const createUser = async (basicInfo, addressInfo, credentials) => {
   const registrationDetails = {
     firstname: basicInfo.firstname,
     lastname: basicInfo.lastname,
@@ -27,19 +27,10 @@ export const createUser = async (basicInfo, addressInfo, credentials, otpVerific
   const response = await fetch(`${API_URL}/users`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      basicInfo: registrationDetails,
-      addressInfo,
-      credentials,
-      otpVerificationToken
-    })
+    body: JSON.stringify({ basicInfo: registrationDetails, addressInfo, credentials })
   });
   const result = await response.json();
-  if (!response.ok) {
-    const error = new Error(result.message || "Unable to save user");
-    error.code = result.code;
-    throw error;
-  }
+  if (!response.ok) throw new Error(result.message || "Unable to save user");
   return result;
 };
 
@@ -74,20 +65,19 @@ export const updateUserApprovalStatus = async (userId, approvalStatus) => {
   return result;
 };
 
-export const updateStaffUser = async (userId, userDetails) => {
+export const addMissingUserDetails = async (userId, payload) => {
   const session = JSON.parse(sessionStorage.getItem("adminSession") || sessionStorage.getItem("employeeSession") || "null");
-  if (!session?.accessToken) throw new Error("Your staff session is missing. Sign in again.");
-  const response = await fetch(`${API_URL}/admin/users/${userId}`, {
+  const response = await fetch(`${API_URL}/users/${userId}/missing-details`, {
     method: "PATCH",
     headers: {
       "Content-Type": "application/json",
-      Authorization: `Bearer ${session.accessToken}`
+      ...(session?.accessToken ? { Authorization: `Bearer ${session.accessToken}` } : {})
     },
-    body: JSON.stringify(userDetails)
+    body: JSON.stringify(payload)
   });
   const result = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(result.message || "Unable to update user details");
-  return result.user;
+  if (!response.ok) throw new Error(result.message || "Unable to save the details");
+  return result;
 };
 
 export const updateUserRegistrationDetails = async (email, nomineeInfo, bankInfo) => {

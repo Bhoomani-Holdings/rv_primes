@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { ROUTES } from '../routes/routesPath';
 import Sidebar from '../components/Sidebar/Sidebar';
@@ -202,10 +202,6 @@ export default function InvestorLayout() {
   const kycApproved = accessStatus
     ? Boolean(accessStatus.kycApproved)
     : sessionKycApproved;
-  const paymentCompleted = accessStatus
-    ? Boolean(accessStatus.paymentCompleted)
-    : Boolean(investor.paymentCompleted);
-
   if (accessLoading && !isKycStatusPage && !isPaymentPage) {
     return (
       <div className="investor-layout" style={{ display: "grid", placeItems: "center", minHeight: "40vh" }}>
@@ -216,11 +212,6 @@ export default function InvestorLayout() {
 
   if (!kycApproved && !isKycStatusPage) {
     return <Navigate to={ROUTES.INVESTOR_KYC_APPROVALS} replace />;
-  }
-
-  // After KYC approval, only payment gateway until payment is done
-  if (kycApproved && !paymentCompleted && !isPaymentPage && !isKycStatusPage) {
-    return <Navigate to={ROUTES.INVESTOR_PAYMENT} replace />;
   }
 
   // Payment page is full-screen (no sidebar)
@@ -269,7 +260,6 @@ export default function InvestorLayout() {
         activePage={activePage}
         menuItems={menuItems}
         brand="Bhoomani Holdings"
-        logoTo={ROUTES.INVESTOR}
         isMobileOpen={isMobileMenuOpen}
         onClose={() => setIsMobileMenuOpen(false)}
         onNavigate={handleNavigate}
@@ -287,7 +277,7 @@ export default function InvestorLayout() {
         />
         <Outlet />
       </div>
-      <PendingProjectPopup />
+      {kycApproved && <PendingProjectPopup />}
     </div>
   );
 }

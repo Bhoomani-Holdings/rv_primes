@@ -239,8 +239,16 @@
 }
 
 .project-edit-media-videos {
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-  align-items: start;
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  color: #435064;
+  font-size: 12px;
+}
+
+.project-edit-media-videos a {
+  overflow-wrap: anywhere;
+  color: #155ac7;
 }
 
 .project-media-remove {
@@ -249,18 +257,6 @@
   border: 0;
   background: transparent;
   color: #b42318;
-  font: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.project-media-restore {
-  justify-self: start;
-  padding: 4px 0;
-  border: 0;
-  background: transparent;
-  color: #155ac7;
   font: inherit;
   font-size: 12px;
   font-weight: 600;
@@ -1027,6 +1023,35 @@
   border-radius: 8px;
   background: var(--create-ivory);
   font-size: 10px;
+}
+
+.project-create-default-video {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 16px;
+  padding: 12px;
+  border: 1px solid var(--create-line);
+  border-radius: 10px;
+  background: rgb(250 248 245 / 60%);
+}
+
+.project-create-default-video input[type="file"] {
+  display: block;
+  width: 100%;
+  min-height: 38px;
+  margin-top: 6px;
+  padding: 6px;
+  border: 1px dashed #cbbba6;
+  border-radius: 8px;
+  background: var(--create-ivory);
+  font-size: 11px;
+}
+
+.project-create-default-video-current video {
+  display: block;
+  width: min(440px, 100%);
+  max-height: 240px;
+  background: #000;
 }
 
 .project-create-gallery-file-name {

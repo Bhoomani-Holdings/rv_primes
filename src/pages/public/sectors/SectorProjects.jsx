@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import Header from '../../../components/header/Header';
 import Footer from '../../../components/footer/Footer';
@@ -6,6 +6,8 @@ import { ROUTES } from '../../../routes/routesPath';
 import { getProjects } from '../../../services/dashboardService';
 import { getSectorBySlug, sectors } from './sectorData';
 import { CALL_URL } from '../../../config/contact';
+import { formatExpectedROI } from '../../../utils/formatExpectedROI';
+import { apiAssetUrl } from '../../../config/api';
 import './SectorProjects.css';
 
 const hasValue = (value) => value !== null && value !== undefined && value !== '';
@@ -24,10 +26,17 @@ const formatNumber = (value) => {
   return new Intl.NumberFormat('en-IN').format(Number(value));
 };
 
-function ProjectDetailCard({ project, sector, onInvest }) {
-  const photos = Array.isArray(project.photos) ? project.photos.filter(Boolean) : [];
-  const videos = Array.isArray(project.videos) ? project.videos.filter(Boolean) : [];
-  const [activePhoto, setActivePhoto] = useState(0);
+function ProjectDetailCard({ project, sector, onInvest, onViewDetails }) {
+  const projectPhotos = Array.isArray(project.photos) ? project.photos.filter(Boolean) : [];
+  const galleryPhotos = Array.isArray(project.configuration?.mediaGallery)
+    ? project.configuration.mediaGallery
+      .filter((item) => item.type === 'Image' && item.url)
+      .map((item) => item.url)
+    : [];
+  const photos = [...new Set([...projectPhotos, ...galleryPhotos])];
+  const defaultVideoUrl = project.defaultVideo ? apiAssetUrl(project.defaultVideo) : null;
+  const [coverImageFailed, setCoverImageFailed] = useState(false);
+  const [descriptionExpanded, setDescriptionExpanded] = useState(false);
 
   const totalUnits = Number(project.totalUnits) || 0;
   const soldUnits = Number(project.soldUnits) || 0;
@@ -45,7 +54,7 @@ function ProjectDetailCard({ project, sector, onInvest }) {
     .join(', ');
 
   const details = [
-    { label: 'Expected ROI', value: hasValue(project.expectedROI) ? `${project.expectedROI}%` : '-' },
+    { label: 'Expected ROI', value: hasValue(project.expectedROI) ? `${formatExpectedROI(project.expectedROI)}%` : '-' },
     {
       label: 'Tenure',
       value: hasValue(project.tenure)
@@ -70,37 +79,30 @@ function ProjectDetailCard({ project, sector, onInvest }) {
     <article className="sector-project">
       <div className="sector-project-media">
         <div className="sector-project-photo">
-          {photos.length > 0 ? (
-            <img src={photos[activePhoto] || photos[0]} alt={project.name || 'Project'} loading="lazy" />
+          {photos.length > 0 && !coverImageFailed ? (
+            <img
+              src={apiAssetUrl(photos[0])}
+              alt={project.name || 'Project'}
+              loading="lazy"
+              onError={() => setCoverImageFailed(true)}
+            />
           ) : (
             <div className="sector-project-photo-fallback" aria-hidden="true">
-              <span>{sector.icon}</span>
+              <img src={sector.image} alt="" />
             </div>
           )}
           <span className="sector-project-tag">{project.category || sector.name}</span>
         </div>
 
-        {photos.length > 1 && (
-          <div className="sector-project-thumbs">
-            {photos.map((photo, index) => (
-              <button
-                key={`${photo}-${index}`}
-                type="button"
-                className={index === activePhoto ? 'is-active' : ''}
-                aria-label={`Show photo ${index + 1} of ${project.name || 'project'}`}
-                onClick={() => setActivePhoto(index)}
-              >
-                <img src={photo} alt="" loading="lazy" />
-              </button>
-            ))}
-          </div>
-        )}
-
-        {videos.length > 0 && (
+        {defaultVideoUrl && (
           <div className="sector-project-videos">
-            {videos.map((video, index) => (
-              <video key={`${video}-${index}`} controls preload="metadata" src={video} />
-            ))}
+            <video
+              controls
+              preload="metadata"
+              playsInline
+              src={defaultVideoUrl}
+              aria-label={`${project.name || 'Project'} default video`}
+            />
           </div>
         )}
       </div>
@@ -117,7 +119,23 @@ function ProjectDetailCard({ project, sector, onInvest }) {
 
         <div className="sector-project-location">📍 {address || 'Location not provided'}</div>
 
-        {project.description && <p className="sector-project-desc">{project.description}</p>}
+        {project.description && (
+          <div className="sector-project-description">
+            <p className={`sector-project-desc${descriptionExpanded ? ' is-expanded' : ''}`}>
+              {project.description}
+            </p>
+            {project.description.length > 240 && (
+              <button
+                type="button"
+                className="sector-read-more"
+                aria-expanded={descriptionExpanded}
+                onClick={() => setDescriptionExpanded((expanded) => !expanded)}
+              >
+                {descriptionExpanded ? 'Read less' : 'Read more'}
+              </button>
+            )}
+          </div>
+        )}
 
         <dl className="sector-details">
           {details.map((item) => (
@@ -142,9 +160,14 @@ function ProjectDetailCard({ project, sector, onInvest }) {
           </div>
         )}
 
-        <button type="button" className="sector-invest-btn" onClick={onInvest}>
-          Invest Now
-        </button>
+        <div className="sector-project-actions">
+          <button type="button" className="sector-invest-btn" onClick={onInvest}>
+            Invest Now
+          </button>
+          <button type="button" className="sector-details-btn" onClick={onViewDetails}>
+            View More Details
+          </button>
+        </div>
       </div>
     </article>
   );
@@ -240,7 +263,7 @@ export default function SectorProjects() {
               <span>{cityCount === 1 ? 'Location' : 'Locations'}</span>
             </div>
             <div className="sector-stat">
-              <strong>{averageRoi === null ? '-' : `${averageRoi.toFixed(1).replace(/\.0$/, '')}%`}</strong>
+              <strong>{averageRoi === null ? '-' : `${formatExpectedROI(averageRoi)}%`}</strong>
               <span>Avg. Expected ROI</span>
             </div>
           </div>
@@ -258,7 +281,7 @@ export default function SectorProjects() {
             <div className="sector-state">
               <h3>Coming soon</h3>
               <p>
-                New-age opportunities under Future Ventures will be listed here as they are announced.
+                Opportunities in {sector.name} will be listed here as they are announced.
                 Reach out to us to know more.
               </p>
               <a href={CALL_URL} className="sector-invest-btn sector-link-btn">Contact Us</a>
@@ -281,6 +304,7 @@ export default function SectorProjects() {
                   project={project}
                   sector={sector}
                   onInvest={() => navigate(ROUTES.BASIC_INFO)}
+                  onViewDetails={() => navigate(`${ROUTES.PROJECTS}/${project.id}`)}
                 />
               ))}
             </div>

@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import React, { useEffect } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { ROUTES } from './routesPath';
 
@@ -164,11 +164,6 @@ function AppRoutes() {
         <Route
           path="projects"
           element={<InvestorDashboard projectOnly />}
-        />
-
-        <Route
-          path="projects/:projectId"
-          element={<ProjectDetails investorMode />}
         />
 
         <Route

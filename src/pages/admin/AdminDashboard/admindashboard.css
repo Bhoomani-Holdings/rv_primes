@@ -147,6 +147,29 @@ th {
 
 .error {
   color: #d22;
+  align-content: center;
+  gap: 12px;
+  text-align: center;
+}
+
+.error p {
+  margin: 0;
+}
+
+.error button {
+  min-height: 38px;
+  padding: 8px 18px;
+  border: 1px solid #b88a44;
+  border-radius: 6px;
+  color: #2c1e16;
+  background: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.error button:hover {
+  background: #f7f1e4;
 }
 
 @media (max-width: 1200px) {

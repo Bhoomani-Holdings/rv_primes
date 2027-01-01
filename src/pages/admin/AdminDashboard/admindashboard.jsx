@@ -31,13 +31,11 @@ import KycReviewPage from "../KycReview/KycReview";
 import KycInvestorDetailsPage from "../KycReview/KycInvestorDetails";
 import UserDetailsPage from "../Users/UserDetails";
 import AddCustomerPage from "../Users/AddCustomer/AddCustomer";
-import BankApprovals from "../../../components/BankApprovals/BankApprovals";
 import CareersPage from "../Careers/Careers";
 import CareerApplicantsPage from "../Careers/CareerApplicants";
 import AdminSettingsPage from "../Settings/AdminSettings";
 import AdminConfigurationsPage from "../Configurations/AdminConfigurations";
 import AdminHomeConfigurationsPage from "../HomeConfigurations/AdminHomeConfigurations";
-import SiteStatistics from "../SiteStatistics/SiteStatistics";
 import InvestorSupportRequests from "../Support/InvestorSupportRequests";
 import StaffNotifications from "../../../components/StaffNotifications/StaffNotifications";
 import useStaffNotifications from "../../../hooks/useStaffNotifications";
@@ -60,13 +58,14 @@ function AdminDashboard({ initialPage = "Dashboard" }) {
   const staffNotifications = useStaffNotifications(adminSession);
   const isAuthenticatedAdmin = adminSession?.userRole === "admin" && Boolean(adminSession.accessToken);
   const [adminAuthStatus, setAdminAuthStatus] = useState(() => isAuthenticatedAdmin ? "checking" : "unauthenticated");
-  const isProjectEditor = initialPage === "Add Project" || initialPage === "Edit Project";
-  const isKycInvestorDetails = initialPage === "KYC Investor Details";
-  const skipDashboardLoad = isProjectEditor || isKycInvestorDetails || initialPage === "Career Applicants" || initialPage === "Add User" || initialPage === "Add Employee" || initialPage === "Employee Details" || initialPage === "Support" || initialPage === "Notifications" || initialPage === "Configurations" || initialPage === "Home Configurations" || initialPage === "Bank Approvals" || initialPage === "Transactions";
+  const [activePage, setActivePage] = useState(initialPage);
+  const dashboardDataPages = ["Dashboard", "Site Statistics", "Units", "Pricing Management"];
+  const skipDashboardLoad = !dashboardDataPages.includes(activePage);
   const [dashboard, setDashboard] = useState(null);
   const [loading, setLoading] = useState(!skipDashboardLoad);
   const [error, setError] = useState("");
-  const [activePage, setActivePage] = useState(initialPage);
+  const [dashboardReloadKey, setDashboardReloadKey] = useState(0);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [pendingUserCount, setPendingUserCount] = useState(0);
   const [notificationNavigationError, setNotificationNavigationError] = useState("");
 
@@ -270,12 +269,19 @@ function AdminDashboard({ initialPage = "Dashboard" }) {
 
     let cancelled = false;
     setLoading(true);
+    setError("");
     const loadDashboard = async () => {
       try {
         const data = await getDashboardData();
         if (!cancelled) setDashboard(data);
-      } catch {
-        if (!cancelled) setError("Unable to load dashboard");
+      } catch (dashboardError) {
+        if (!cancelled) {
+          console.error("Unable to load dashboard:", dashboardError);
+          const detail = dashboardError instanceof Error && dashboardError.message
+            ? dashboardError.message
+            : "The server did not return dashboard data.";
+          setError(`Unable to load dashboard. ${detail}`);
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -285,7 +291,7 @@ function AdminDashboard({ initialPage = "Dashboard" }) {
     return () => {
       cancelled = true;
     };
-  }, [adminAuthStatus, initialPage, skipDashboardLoad]);
+  }, [adminAuthStatus, dashboardReloadKey, skipDashboardLoad]);
 
   const handleLogout = async () => {
     try {
@@ -308,20 +314,38 @@ function AdminDashboard({ initialPage = "Dashboard" }) {
   }
 
   if (error && !skipDashboardLoad) {
-    return <div className="error">{error}</div>;
+    return (
+      <div className="error" role="alert">
+        <p>{error}</p>
+        <button
+          type="button"
+          onClick={() => {
+            setError("");
+            setLoading(true);
+            setDashboardReloadKey((key) => key + 1);
+          }}
+        >
+          Retry
+        </button>
+      </div>
+    );
+  }
+
+  if (!skipDashboardLoad && !dashboard) {
+    return <div className="loading">Loading dashboard...</div>;
   }
 
   const handleProjectCreated = ({ project, totalProjects, totalUnits }) => {
-    setDashboard((current) => ({
-      ...(current || {}),
+    setDashboard((current) => current && ({
+      ...current,
       projects: [...(current?.projects || []), project],
       stats: { ...(current?.stats || {}), totalProjects, totalUnits }
     }));
   };
 
   const handleProjectUpdated = ({ project, stats }) => {
-    setDashboard((current) => ({
-      ...(current || {}),
+    setDashboard((current) => current && ({
+      ...current,
       projects: (current?.projects || []).map((item) => item.id === project.id ? project : item),
       stats: { ...(current?.stats || {}), ...stats }
     }));
@@ -331,14 +355,16 @@ function AdminDashboard({ initialPage = "Dashboard" }) {
     <div className="admin-layout">
 
       <Sidebar
-        logoTo={ROUTES.ADMIN_DASHBOARD}
         notificationCount={staffNotifications.unreadCount}
         pendingUserCount={pendingUserCount}
         sectionCounts={sectionCounts}
         activePage={activePage === "User Details" || activePage === "Add User" ? "Users" : activePage === "KYC Investor Details" ? "KYC Approvals" : activePage === "Add Employee" || activePage === "Employee Details" ? "Employees" : activePage}
         onLogout={handleLogout}
+        isMobileOpen={isMobileMenuOpen}
+        onClose={() => setIsMobileMenuOpen(false)}
         onNavigate={(page) => {
-          if (["Dashboard", "Projects", "Units", "Pricing Management", "Users", "Employees", "Careers", "KYC Approvals", "Bank Approvals", "Transactions", "Settings", "Configurations", "Home Configurations", "Site Statistics", "Support", "Notifications"].includes(page)) {
+          setIsMobileMenuOpen(false);
+          if (["Dashboard", "Projects", "Units", "Pricing Management", "Users", "Employees", "Careers", "KYC Approvals", "Bank Approvals", "Transactions", "Settings", "Configurations", "Home Configurations", "Support", "Notifications"].includes(page)) {
             setActivePage(page);
             if (page === "Dashboard") navigate(ROUTES.ADMIN_DASHBOARD);
             if (page === "Projects") navigate(ROUTES.ADMIN_PROJECTS);
@@ -364,6 +390,8 @@ function AdminDashboard({ initialPage = "Dashboard" }) {
         <Header
           user={adminSession}
           notificationCount={staffNotifications.unreadCount}
+          mobileMenuOpen={isMobileMenuOpen}
+          onMenuClick={() => setIsMobileMenuOpen((open) => !open)}
           onNotificationsClick={() => navigate(ROUTES.ADMIN_NOTIFICATIONS)}
         />
 
@@ -378,7 +406,7 @@ function AdminDashboard({ initialPage = "Dashboard" }) {
         ) : activePage === "Employee Details" ? (
           <EmployeesPage mode="detail" employeeId={employeeId} />
         ) : activePage === "User Details" ? (
-          <UserDetailsPage userId={userId} canEditUser />
+          <UserDetailsPage userId={userId} />
         ) : activePage === "KYC Approvals" ? (
           <KycReviewPage />
         ) : activePage === "KYC Investor Details" ? (

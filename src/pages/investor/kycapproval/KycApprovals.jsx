@@ -1,4 +1,7 @@
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { ROUTES } from "../../../routes/routesPath";
+import { getInvestorAccessStatus } from "../../../services/investorService";
 import { KycDetails } from "../../Registration/KYCDetails/KycDetails";
 import NomineeInfo from "../../Registration/NomineeInfo/NomineeInfo";
 import "./KycApprovals.css";
@@ -17,6 +20,7 @@ const hasCompleteNomineeDetails = (details) =>
   );
 
 export default function InvestorKycApprovals() {
+  const navigate = useNavigate();
   const [investor, setInvestor] = useState(null);
   const [formStep, setFormStep] = useState("kyc");
   const [isEditingKyc, setIsEditingKyc] = useState(false);
@@ -31,11 +35,27 @@ export default function InvestorKycApprovals() {
       } else {
         setFormStep("kyc");
       }
+      if (currentInvestor?.accessToken) {
+        getInvestorAccessStatus()
+          .then((accessStatus) => {
+            const refreshedInvestor = {
+              ...currentInvestor,
+              kycStatus: accessStatus.kycStatus || currentInvestor.kycStatus,
+              paymentCompleted: Boolean(accessStatus.paymentCompleted),
+            };
+            sessionStorage.setItem("investorSession", JSON.stringify(refreshedInvestor));
+            setInvestor(refreshedInvestor);
+            if (accessStatus.kycApproved) {
+              navigate(ROUTES.INVESTOR, { replace: true });
+            }
+          })
+          .catch((error) => console.error("Unable to refresh investor KYC status:", error));
+      }
     } catch {
       setInvestor(null);
       setFormStep("kyc");
     }
-  }, []);
+  }, [navigate]);
 
   const status = investor?.kycStatus || "Not Submitted";
   const statusClass = getStatusClass(status);

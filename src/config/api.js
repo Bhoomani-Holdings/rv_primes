@@ -9,7 +9,7 @@ export const apiAssetUrl = (path) => {
   if (/^https?:/.test(path)) {
     try {
       const url = new URL(path);
-      if (["localhost", "127.0.0.1"].includes(url.hostname)) {
+      if (["localhost", "127.0.0.1"].includes(url.hostname) && url.port === "5000") {
         return `${API_ORIGIN}${url.pathname}${url.search}${url.hash}`;
       }
       return path;

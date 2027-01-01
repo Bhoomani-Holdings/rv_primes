@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   FiActivity,
@@ -27,6 +27,7 @@ import {
 import SellUnitsDialog from './SellUnitsDialog';
 import { getProjects } from '../../../services/dashboardService';
 import { apiAssetUrl } from '../../../config/api';
+import { formatExpectedROI } from '../../../utils/formatExpectedROI';
 import { ROUTES } from '../../../routes/routesPath';
 import { useInvestmentBasket } from '../../../hooks/useInvestmentBasket';
 import realEstateImg from '../../../assets/ecosystem/real-estate.jpg';
@@ -131,7 +132,7 @@ function ProjectCard({ project, ownedUnits = 0, pendingSell = null, onSellReques
     project.projectType && { label: 'Project type', value: project.projectType },
     project.expectedROI !== undefined && project.expectedROI !== null && {
       label: 'Expected ROI',
-      value: `${project.expectedROI}%`,
+      value: `${formatExpectedROI(project.expectedROI)}%`,
     },
     project.tenure !== undefined && project.tenure !== null && project.tenure !== '' && {
       label: 'Tenure',
@@ -153,15 +154,6 @@ function ProjectCard({ project, ownedUnits = 0, pendingSell = null, onSellReques
             }
           }}
         />
-        {projectId !== null && projectId !== undefined && (
-          <Link
-            className="investor-dashboard__project-info-trigger"
-            to={`${ROUTES.INVESTOR_PROJECTS}/${encodeURIComponent(String(projectId))}`}
-            aria-label={`Click for more info about ${project.name || 'this project'}`}
-          >
-            Click for more info
-          </Link>
-        )}
         {project.category && <span className="investor-dashboard__project-brand">{project.category}</span>}
       </div>
       <div className="investor-dashboard__project-body">
